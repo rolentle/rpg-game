@@ -2,8 +2,10 @@
 
 A top-down, turn-based, single-character immersive sim in a high-fantasy setting. Read `HANDOFF.md` for the current state and next tasks.
 
-- `prototypes/continuous-keep/index.html`: the playable prototype, one file, no build step. Open it in a browser.
-- `test/`: engine tests. Run `npm test` (Node 20+, no dependencies).
+- `src/`: the game in TypeScript. `src/engine/` is the rules (no browser access), `src/data/` is the map, settings and guard tables, `src/ui/` is the page. `npm run build` bundles it to `dist/index.html` (open it in a browser, no server needed) and `dist/engine.cjs` (for the tests).
+- `prototypes/continuous-keep/index.html`: the original one-file prototype. Leave it unchanged: the recorded games come from it, and the split code is checked against it.
+- `test/`: `npm test` builds, then runs the engine tests and replays the recorded games. `npm run typecheck` runs `tsc`. Node 22 or later to build; the tests themselves need no packages beyond the dev dependencies.
+- `test/fixtures/games.json.gz`: 300 recorded games (seed, actions, a hash of every resulting state). They are the record of how the rules behave. Only run `npm run record` when the designer has asked for a rules change, and say so in the commit.
 
 ## Design rules
 
@@ -28,7 +30,7 @@ These come from the designer. Don't trade them away for convenience.
 
 ## Working rules
 
-- Keep rules separate from drawing. The engine must run without a browser, because it may be ported to Godot.
+- Keep rules separate from drawing. The engine must run without a browser, because it may be ported to Godot. `src/engine` and `src/data` must not touch `document`, `window` or the page.
 - Randomness in the rules comes from the seed and state. No `Math.random` or clock reads.
 - After changing rules, run the whole test suite, and report failures and weak evidence plainly.
 - Ask the designer one design question at a time.

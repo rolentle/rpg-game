@@ -2,10 +2,16 @@
   "name": "rpg-game",
   "private": true,
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "build": "node build.mjs",
+    "typecheck": "tsc -p .",
+    "test": "npm run build && node --test test/*.test.js",
     "record": "node test/record.js"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
   }
 }

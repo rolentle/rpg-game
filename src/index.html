@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Continuous keep prototype</title>
+<meta name="claude:search" content="A playable turn-based fantasy stealth and combat prototype on one continuous castle map: a torchlit yard, a guardhouse, a great hall and an underground river sluice. The camera follows the player and can be dragged. Guards appear only in line of sight, with markers where they were last seen or heard. Tap a tile to see what you can do there. Immersive sim, tactics, grid battle, dark plum colors.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#3a1c2a;--deep:#2a121e;--ink:#fbeedd;--soft:#dcbfb4;--you:#35c4b5;--red:#ff4d5e;--wood:#c4915f;--fire:#ffa63d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Grenze Gotisch",Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:34px}h2{font-size:28px}p{margin:0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+main{max-width:1060px;margin:auto;padding:14px 16px 24px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#board{display:block;width:100%;max-width:min(580px,78vh);margin:auto;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;background:#140b18}
+#home{position:absolute;right:10px;bottom:10px;min-height:44px;background:var(--you);color:#08302c}#home[hidden]{display:none}
+#board .go{cursor:pointer}
+.stat{display:flex;flex-wrap:wrap;gap:2px 18px;font-weight:700}
+.stat span{color:var(--soft);font-weight:500}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;grid-auto-rows:54px;min-height:116px}
+.acts button{display:grid;align-content:center;gap:3px;min-height:54px}.acts small{font-weight:500;font-size:14px;opacity:.85}.acts .main{background:var(--you);color:#08302c}
+button{font:700 17px/1.1 "Alegreya Sans",system-ui,sans-serif;min-height:48px;border:0;border-radius:8px;background:#5b3142;color:var(--ink);cursor:pointer;padding:6px 10px}
+button[aria-pressed=true]{background:var(--you);color:#08302c}
+button:disabled{opacity:.45;cursor:default}
+.sky{position:relative;display:grid;grid-template-columns:repeat(4,1fr);height:16px;margin:4px 8px 6px}.sky i:first-child{border-radius:8px 0 0 8px}.sky i:nth-child(4){border-radius:0 8px 8px 0}.sky b{position:absolute;top:-4px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:#ffe9a8;border:3px solid var(--deep)}
+.world{display:grid;grid-template-columns:1fr 1fr;gap:6px;}.world[hidden]{display:none}.world span{padding:5px 10px;border-radius:6px;background:var(--deep);color:var(--soft);font-size:15px}.world .on{background:var(--you);color:#08302c;font-weight:700}
+.maps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.maps button[aria-pressed=true]{background:var(--wood);color:#2a1410}
+.turn{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pick button{display:grid;gap:3px;min-height:56px}.pick small{font-weight:500;font-size:14px}
+#end{background:var(--red);color:#33060c}
+#tip{color:var(--ink);min-height:4.35em}#why{color:var(--soft);font-size:16px;white-space:pre-line}#why:empty{display:none}
+.stage{position:relative;display:grid;gap:8px;align-content:start}
+#last{display:flex;justify-content:space-between;align-items:center;gap:12px;height:52px;padding:4px 14px;text-align:left;background:var(--deep);font-weight:500;font-size:16px;line-height:1.25;width:100%;max-width:min(580px,78vh);margin:auto}
+#lastmsg{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#more{flex:none;font-size:14px;color:var(--soft)}
+#log{position:absolute;z-index:2;top:56px;left:0;right:0;width:100%;max-width:min(580px,78vh);margin:auto;max-height:min(340px,52vh);overflow-y:auto;overscroll-behavior:contain;padding:10px 14px;list-style:none;background:var(--deep);border:2px solid #5b3142;border-radius:8px;font-size:16px;box-shadow:0 10px 24px #0008}
+#log[hidden]{display:none}#log li{padding:5px 0;border-bottom:1px solid #4a2636}#log li:last-child{font-weight:700;border:0}
+label{display:flex;gap:10px;align-items:center;min-height:44px}
+input{width:22px;height:22px;accent-color:var(--you)}
+.side{display:grid;gap:12px;align-content:start}
+@media(min-width:820px){main{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px}}
+</style>
+<main>
+<div class="stage">
+<button id="last" aria-expanded="false" aria-controls="log"><span id="lastmsg" aria-live="polite"></span><small id="more"></small></button>
+<ul id="log" hidden tabindex="0" aria-label="Everything that has happened"></ul>
+<svg id="board" viewBox="0 0 900 900" role="group" aria-label="Map of the keep, centered on you"></svg>
+<button id="home" hidden>Back to me</button>
+</div>
+<div class="side">
+<p id="tip"></p>
+<div class="acts" id="acts"></div>
+<div class="turn"><button id="end">End turn</button><button id="undo">Undo</button><button id="new">Restart</button></div>
+<p id="why"></p>
+<div class="stat"><div><span>Health</span> <b id="hp"></b></div><div><span>Actions</span> <b id="ap"></b></div><div><span>Turn</span> <b id="tn"></b></div><div id="lw"><span>You are</span> <b id="li"></b></div><div><span>Defense</span> <b id="gu"></b></div><div><span>In view</span> <b id="al"></b></div><div id="aw"><span>Arrows</span> <b id="ar"></b></div><div id="mw"><span>Mana</span> <b id="mn"></b></div><div><span>Stones</span> <b id="st"></b></div><div id="dw"><span>Dressed as</span> <b id="dr"></b></div><div><span>Guards left</span> <b id="gl"></b></div></div>
+<div class="pick" role="group" aria-label="Play as"><button id="rogue">Rogue<small>sword, bow, sneak attacks</small></button><button id="wizard">Wizard<small>fire and water, frail</small></button></div>
+<h1 id="name"></h1>
+<p id="goal"></p>
+<div id="sky"><div class="sky"><i style="background:#1b2350"></i><i style="background:#d98a8f"></i><i style="background:#8fd0f0"></i><i style="background:#a8507a"></i><b id="sun"></b></div><p id="time"></p></div>
+
+</div>
+</main>
+<style>
+.rules{background:var(--wood);color:#2a1410;padding:26px 16px 34px}
+.rules>div{max-width:1028px;margin:auto;display:grid;gap:14px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.rules h2{grid-column:1/-1}
+</style>
+<section class="rules"><div><h2>How the keep works</h2>
+<p><b>Controls.</b> Tap any tile to see what is there and what you can do to it. Tap it again to do the highlighted action. Drag the map to look around. It returns to you when you act.</p>
+<p><b>Goal.</b> Kill the warlord, then leave by the road gate. He spends the night in the great hall and moves about by day. You get three actions a turn.</p>
+<p><b>Doors.</b> A shut door blocks sight and muffles sound. Walking through one opens it, or stand next to it and open it to look inside first. Shut it behind you to break a chase. The great hall is barred from inside.</p>
+<p><b>What you can see.</b> You always know the layout, but you only see guards you have a clear line to. A faded figure marks where you last saw one, and a ripple marks footsteps you heard nearby.</p>
+<p><b>The sluice.</b> It runs under the keep. One stairway comes up in the yard by the west wall, the other in the corner of the great hall.</p>
+<p><b>Sight.</b> The violet arrow by each guard shows which way he is facing. Tap him to study him, and the ground he can see turns violet. It costs nothing, but you can only study one man at a time.</p>
+<p><b>Alert.</b> A guard who spots you shouts when you end the turn. The shout travels five tiles, but it has to go round by the doorways, and a shut door costs it two. Drop him first and he stays quiet. Guards run the whole keep now, so a chase does not stop at a door.</p>
+<p><b>Noise.</b> Shoves, fights and breakage draw guards within hearing. Single steps are silent. Covering two tiles at once on wood or stone, or bursting through a door, is heard three tiles away. Carpet, grass and mud hide it. A strike that lands on a guard who has not spotted you does three damage and makes no noise. One that misses wakes him.</p>
+<p><b>Disguise.</b> Stand by a fallen guard and put on his uniform for two actions. Guards at a distance then take you for one of theirs, and your footsteps mean nothing to them. Stay close in the light and a man starts studying your face: two warnings, then he shouts. Men from the same post knew him, so they notice from further off, and the warlord further still. Attack, steal a uniform or carry a body in plain sight and the game is up with whoever sees it.</p>
+<p><b>Routines.</b> The warlord does not sit still. He keeps to a pattern that follows the time of day. Guards vary their rounds, and stop to talk when they meet. Get within earshot and you may hear something worth knowing.</p>
+<p><b>Word gets around.</b> Guards only know what they saw or were told. A murder, a stripped body or a man who never came back worries whoever notices, and it spreads when men shout or talk. The man who finds a murder sets off to warn another post, and you can stop him on the way. Worried guards keep together, carry flames, and look further to the side. A worried warlord stays in his hall.</p>
+<p><b>Accidents.</b> A man killed by fire, a fall, the river or something landing on him looks like bad luck, if nobody was chasing you. It alarms no one for long. You also carry one vial of poison.</p>
+<p><b>Your bow.</b> Tap yourself to see your reach in teal, and how far a whistle carries. Tap a guard to see whether you have a clear line to him. A shot takes two actions and one arrow, and does two damage if it hits. That drops an archer, but a swordsman survives and comes looking where it came from. You can also shoot out torches, posts, the winch and the gate. Arrows do not come back. Archers carry four of their own, so step beside a fallen one to take what he has left.</p>
+<p><b>Luring.</b> Knock on a shut door and someone on the other side comes to open it, lifting the bar if there is one, then steps out to look. Guards on your own side think nothing of it. Whistle to bring one to where you are, or throw one of your three stones to send him somewhere else. The nearest swordsman walks over and the rest only turn to look. A stone also knocks out a torch. Fool the same guard a third time and he calls for help.</p>
+<p><b>Slow ground.</b> An action of walking covers two tiles, but brush, mud, the riverbed, wreckage and bodies each count as two. With a heavy load, stepping into any of them takes two actions. Guards get three tiles a turn and slow down the same way. Shoved people and sliding tables stop when they hit it.</p>
+<p><b>Lifting and throwing.</b> You can lift bodies, tables and torches, carry them anywhere and throw them. Heavy things (bodies, tables) slow you to one tile per action, fly two tiles, take two actions to throw and do two damage. Torches are light, fly three tiles, do one damage and start a fire. From a ledge, everything heavier than a stone flies one tile further and hits for one more on the ground. Anyone hit is off balance and cannot parry. Tables can also be set down as barricades.</p>
+<p><b>Bodies.</b> Anyone you drop stays where he fell. A guard who sees a body he thinks was murdered shouts, and everyone who hears him searches for about six turns. Carry it into a bush or the dark: lifting costs an action, you walk one tile at a time, and dropping is free. </p>
+<p><b>Losing them.</b> Alert guards look all round. They head for where they last saw you, and give up after a few turns without a glimpse. Angry ones keep at it longer. A guard hurt by a trap checks where it came from, not where you are.</p>
+<p><b>Reading people.</b> The game only tells you what you could see for yourself. The badge by a guard shows what he is doing, and his face and bearing show the rest: flushed, pale, sweating, glancing about. Tap him for a closer look. What it means is up to you.</p>
+<p><b>No two guards are alike.</b> They react differently to noise, fire, bodies and losing a friend, and who is who changes each game. Watch what a man does before you count on him.</p>
+<p><b>Chance.</b> Anything you do to a person can fail, sneak attacks included. Objects and falling things never do. The text under the buttons gives the odds in words and what is moving them. Undo is free, but the same action always ends the same way.</p>
+<p><b>The wizard.</b> Pick Rogue or Wizard below the map, which starts a new game. The wizard has 4 health and no bow, and his staff does 1 damage. He has mana, and gets 1 back each turn.</p>
+<p><b>Fireball.</b> Two actions, three mana. It always bursts where you aim, covers 3 by 3 tiles, does two damage and sets everything alight, doors and you included. It is very loud.</p>
+<p><b>Drench.</b> One action, two mana. It puts out torches, braziers and fires on 3 by 3 tiles. Soaked ground will not burn for a while. Outside it turns to mud, and floors get slick, so people slide further and lose their footing.</p>
+<p><b>Wave.</b> One action, two mana. It throws back everyone in a line of three tiles, off ledges and into fires included. Bodies and stones go with it, and it slams shut doors open.</p>
+<p><b>Steam.</b> Fire meeting water makes steam, which nobody can see through for a few turns. Drench the ground, then set a fireball on it to vanish.</p>
+<p><b>Swordplay.</b> Striking a guard who faces you rarely works and does one damage. From his side or back it lands far more often and does two. Shoving him, or parrying his blow, puts him off balance.</p>
+<p><b>Defending yourself.</b> A swordsman will follow you up to two tiles to land his blow, so get well clear, or put a table, a door or slow ground between you. Moving makes you harder to hit. Guard costs an action and blunts the next blow. If it fails, he stumbles. Arrows cannot be blocked that way.</p>
+<p><b>Shove.</b> Sends a person or table two tiles. Hitting something hurts. A shoved brazier spills fire in that direction.</p>
+<p><b>Ledges.</b> The firing gallery in the guardhouse and the wall walk by the road gate each stand on two posts. Break either post, with two hits or with fire, and that ledge comes down, with anyone on it or under it. Stairs lead up to both. It is always dark underneath.</p>
+<p><b>The chandelier.</b> It hangs over the marked floor in the great hall. Break the winch in the corner and it falls for three damage and starts a fire.</p>
+<p><b>The sluice gate.</b> Two hits let the river in. The surge sweeps the channel to the right, and the current then drags people and tables two tiles a turn.</p>
+<p><b>Fire.</b> Wood burns for three turns and spreads, carpet goes up fast, dry grass burns briefly, and stone, silt and mud do not burn at all. Tables, doors, timber and bushes always catch. Burnt floor is charred and cannot catch again. A body left in the flames is gone after two turns. Guards will not walk through fire.</p>
+<p><b>Guards and fire.</b> Guards notice fire and dead lights. Some will fight a blaze, some will shout, some will run, so it makes a fine distraction if you pick your man.</p>
+<p><b>Light.</b> It matters everywhere now. The guardhouse is lit by its brazier and a torch, the hall by its chandelier and torches, and the sluice barely at all. Put a light out and you get darkness, but a guard who notices will come and light it again. A little daylight gets indoors, and none gets underground.</p>
+<p><b>Cover.</b> Tables, timber walls and posts stop arrows, yours included, but an archer on a ledge shoots over the posts holding it up. The archer only aims when he has a clear shot. Blades cannot reach between the ground and a ledge, so take the stairs, shoot him, or bring the ledge down.</p>
+</div></section>
+<style>
+.sense{background:var(--deep);padding:24px 16px 28px}
+.sense>div{max-width:1028px;margin:auto;display:grid;gap:8px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.sense h2,.sense p{grid-column:1/-1}.sense p{color:var(--soft)}
+.sense label{display:grid;grid-template-columns:1fr auto;gap:0 10px}
+.sense input{grid-column:1/-1;width:100%;height:36px}
+.sense .maps,.sense .tog{grid-column:1/-1}.sense .tog{display:flex;flex-wrap:wrap;gap:0 24px}.sense .tog label{display:flex;gap:10px}.sense .tog input{width:22px;height:22px}
+.sense>div>button{align-self:end}
+</style>
+<section class="sense"><div><h2>Test controls</h2><p>Choose what the map shows, and tune the guards. Slider changes apply straight away and survive a restart.</p>
+
+<div class="tog"><label><input type="checkbox" id="plans" checked>Show what guards are doing</label>
+<label><input type="checkbox" id="cones">Always show what guards can see</label>
+<label><input type="checkbox" id="rings">Show how far a shout carries</label>
+<label><input type="checkbox" id="omni">Show everything, with the hidden log</label></div>
+<label for="sight">Swordsman sight <b id="sight-v"></b><input type="range" id="sight" min="1" max="9"></label>
+<label for="asight">Archer sight <b id="asight-v"></b><input type="range" id="asight" min="1" max="9"></label>
+<label for="cone">Field of vision <b id="cone-v"></b><input type="range" id="cone" min="40" max="360" step="20"></label>
+<label for="shout">Shout carries <b id="shout-v"></b><input type="range" id="shout" min="0" max="14"></label>
+<label for="hear">Hearing <b id="hear-v"></b><input type="range" id="hear" min="0" max="9"></label>
+<label for="whistle-r">Whistle carries <b id="whistle-v"></b><input type="range" id="whistle-r" min="1" max="14"></label>
+<label for="toss">Thrown stone carries <b id="toss-v"></b><input type="range" id="toss" min="1" max="14"></label>
+<label for="bow">Your bow range <b id="bow-v"></b><input type="range" id="bow" min="2" max="12"></label>
+<label for="quiver">Arrows you start with <b id="quiver-v"></b><input type="range" id="quiver" min="0" max="12"></label>
+<label for="mana">Wizard mana <b id="mana-v"></b><input type="range" id="mana" min="3" max="15"></label>
+<label for="light">Torch light <b id="light-v"></b><input type="range" id="light" min="1" max="7"></label>
+<label for="night">Sight in the dark <b id="night-v"></b><input type="range" id="night" min="1" max="9"></label>
+<label for="phase">Length of each time of day <b id="phase-v"></b><input type="range" id="phase" min="2" max="20"></label>
+<label for="start">Time at the start <b id="start-v"></b><input type="range" id="start" min="0" max="3"></label>
+<button id="reset">Reset to defaults</button>
+</div></section>
+<script>
+/*BUNDLE*/
+</script>
+</body></html>

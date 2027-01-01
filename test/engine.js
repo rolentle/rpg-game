@@ -1,10 +1,5 @@
-// Loads the rules engine out of the prototype page, without a browser.
-// Once the engine is split into modules, replace this with normal imports.
-const fs = require('node:fs'), path = require('node:path');
-const page = path.join(__dirname, '../prototypes/continuous-keep/index.html');
-const src = fs.readFileSync(page, 'utf8').split('/*ENGINE*/')[1].split('/*END*/')[0];
-const names = ['MAP', 'K', 'fresh', 'plan', 'act', 'targets', 'endTurn', 'me', 'clear', 'wall', 'under', 'phase', 'whistle', 'raise', 'SPELL', 'clone'];
-const E = new Function(src + `;return{${names.join(',')}}`)();
+// The rules engine, from the TypeScript modules in src/engine (built to dist/ by `npm run build`).
+const E = require('./lib/modules');
 
 // Small seeded generator. Pass one to endTurn, or fire spread falls back to Math.random.
 E.rng = seed => () => {
