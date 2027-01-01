@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Continuous keep prototype</title>
+<meta name="claude:search" content="A playable turn-based fantasy stealth and combat prototype on one continuous castle map: a torchlit yard, a guardhouse, a great hall and an underground river sluice. The camera follows the player and can be dragged. Guards appear only in line of sight, with markers where they were last seen or heard. Tap a tile to see what you can do there. Immersive sim, tactics, grid battle, dark plum colors.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#3a1c2a;--deep:#2a121e;--ink:#fbeedd;--soft:#dcbfb4;--you:#35c4b5;--red:#ff4d5e;--wood:#c4915f;--fire:#ffa63d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Grenze Gotisch",Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:34px}h2{font-size:28px}p{margin:0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+main{max-width:1060px;margin:auto;padding:14px 16px 24px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#board{display:block;width:100%;max-width:min(580px,78vh);margin:auto;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;background:#140b18}
+#home{position:absolute;right:10px;bottom:10px;min-height:44px;background:var(--you);color:#08302c}#home[hidden]{display:none}
+#board .go{cursor:pointer}
+.stat{display:flex;flex-wrap:wrap;gap:2px 18px;font-weight:700}
+.stat span{color:var(--soft);font-weight:500}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;grid-auto-rows:54px;min-height:116px}
+.acts button{display:grid;align-content:center;gap:3px;min-height:54px}.acts small{font-weight:500;font-size:14px;opacity:.85}.acts .main{background:var(--you);color:#08302c}
+button{font:700 17px/1.1 "Alegreya Sans",system-ui,sans-serif;min-height:48px;border:0;border-radius:8px;background:#5b3142;color:var(--ink);cursor:pointer;padding:6px 10px}
+button[aria-pressed=true]{background:var(--you);color:#08302c}
+button:disabled{opacity:.45;cursor:default}
+.sky{position:relative;display:grid;grid-template-columns:repeat(4,1fr);height:16px;margin:4px 8px 6px}.sky i:first-child{border-radius:8px 0 0 8px}.sky i:nth-child(4){border-radius:0 8px 8px 0}.sky b{position:absolute;top:-4px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:#ffe9a8;border:3px solid var(--deep)}
+.world{display:grid;grid-template-columns:1fr 1fr;gap:6px;}.world[hidden]{display:none}.world span{padding:5px 10px;border-radius:6px;background:var(--deep);color:var(--soft);font-size:15px}.world .on{background:var(--you);color:#08302c;font-weight:700}
+.maps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.maps button[aria-pressed=true]{background:var(--wood);color:#2a1410}
+.turn{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pick button{display:grid;gap:3px;min-height:56px}.pick small{font-weight:500;font-size:14px}
+#end{background:var(--red);color:#33060c}
+#tip{color:var(--ink);min-height:4.35em}#why{color:var(--soft);font-size:16px;white-space:pre-line}#why:empty{display:none}
+.stage{position:relative;display:grid;gap:8px;align-content:start}
+#last{display:flex;justify-content:space-between;align-items:center;gap:12px;height:52px;padding:4px 14px;text-align:left;background:var(--deep);font-weight:500;font-size:16px;line-height:1.25;width:100%;max-width:min(580px,78vh);margin:auto}
+#lastmsg{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#more{flex:none;font-size:14px;color:var(--soft)}
+#log{position:absolute;z-index:2;top:56px;left:0;right:0;width:100%;max-width:min(580px,78vh);margin:auto;max-height:min(340px,52vh);overflow-y:auto;overscroll-behavior:contain;padding:10px 14px;list-style:none;background:var(--deep);border:2px solid #5b3142;border-radius:8px;font-size:16px;box-shadow:0 10px 24px #0008}
+#log[hidden]{display:none}#log li{padding:5px 0;border-bottom:1px solid #4a2636}#log li:last-child{font-weight:700;border:0}
+label{display:flex;gap:10px;align-items:center;min-height:44px}
+input{width:22px;height:22px;accent-color:var(--you)}
+.side{display:grid;gap:12px;align-content:start}
+@media(min-width:820px){main{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px}}
+</style>
+<main>
+<div class="stage">
+<button id="last" aria-expanded="false" aria-controls="log"><span id="lastmsg" aria-live="polite"></span><small id="more"></small></button>
+<ul id="log" hidden tabindex="0" aria-label="Everything that has happened"></ul>
+<svg id="board" viewBox="0 0 900 900" role="group" aria-label="Map of the keep, centered on you"></svg>
+<button id="home" hidden>Back to me</button>
+</div>
+<div class="side">
+<p id="tip"></p>
+<div class="acts" id="acts"></div>
+<div class="turn"><button id="end">End turn</button><button id="undo">Undo</button><button id="new">Restart</button></div>
+<p id="why"></p>
+<div class="stat"><div><span>Health</span> <b id="hp"></b></div><div><span>Actions</span> <b id="ap"></b></div><div><span>Turn</span> <b id="tn"></b></div><div id="lw"><span>You are</span> <b id="li"></b></div><div><span>Defense</span> <b id="gu"></b></div><div><span>In view</span> <b id="al"></b></div><div id="aw"><span>Arrows</span> <b id="ar"></b></div><div id="mw"><span>Mana</span> <b id="mn"></b></div><div><span>Stones</span> <b id="st"></b></div><div id="dw"><span>Dressed as</span> <b id="dr"></b></div><div><span>Guards left</span> <b id="gl"></b></div></div>
+<div class="pick" role="group" aria-label="Play as"><button id="rogue">Rogue<small>sword, bow, sneak attacks</small></button><button id="wizard">Wizard<small>fire and water, frail</small></button></div>
+<h1 id="name"></h1>
+<p id="goal"></p>
+<div id="sky"><div class="sky"><i style="background:#1b2350"></i><i style="background:#d98a8f"></i><i style="background:#8fd0f0"></i><i style="background:#a8507a"></i><b id="sun"></b></div><p id="time"></p></div>
+
+</div>
+</main>
+<style>
+.rules{background:var(--wood);color:#2a1410;padding:26px 16px 34px}
+.rules>div{max-width:1028px;margin:auto;display:grid;gap:14px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.rules h2{grid-column:1/-1}
+</style>
+<section class="rules"><div><h2>How the keep works</h2>
+<p><b>Controls.</b> Tap any tile to see what is there and what you can do to it. Tap it again to do the highlighted action. Drag the map to look around. It returns to you when you act.</p>
+<p><b>Goal.</b> Kill the warlord, then leave by the road gate. He spends the night in the great hall and moves about by day. You get three actions a turn.</p>
+<p><b>Doors.</b> A shut door blocks sight and muffles sound. Walking through one opens it, or stand next to it and open it to look inside first. Shut it behind you to break a chase. The great hall is barred from inside.</p>
+<p><b>What you can see.</b> You always know the layout, but you only see guards you have a clear line to. A faded figure marks where you last saw one, and a ripple marks footsteps you heard nearby.</p>
+<p><b>The sluice.</b> It runs under the keep. One stairway comes up in the yard by the west wall, the other in the corner of the great hall.</p>
+<p><b>Sight.</b> The violet arrow by each guard shows which way he is facing. Tap him to study him, and the ground he can see turns violet. It costs nothing, but you can only study one man at a time.</p>
+<p><b>Alert.</b> A guard who spots you shouts when you end the turn. The shout travels five tiles, but it has to go round by the doorways, and a shut door costs it two. Drop him first and he stays quiet. Guards run the whole keep now, so a chase does not stop at a door.</p>
+<p><b>Noise.</b> Shoves, fights and breakage draw guards within hearing. Single steps are silent. Covering two tiles at once on wood or stone, or bursting through a door, is heard three tiles away. Carpet, grass and mud hide it. A strike that lands on a guard who has not spotted you does three damage and makes no noise. One that misses wakes him.</p>
+<p><b>Disguise.</b> Stand by a fallen guard and put on his uniform for two actions. Guards at a distance then take you for one of theirs, and your footsteps mean nothing to them. Stay close in the light and a man starts studying your face: two warnings, then he shouts. Men from the same post knew him, so they notice from further off, and the warlord further still. Attack, steal a uniform or carry a body in plain sight and the game is up with whoever sees it.</p>
+<p><b>Routines.</b> The warlord does not sit still. He keeps to a pattern that follows the time of day. Guards vary their rounds, and stop to talk when they meet. Get within earshot and you may hear something worth knowing.</p>
+<p><b>Word gets around.</b> Guards only know what they saw or were told. A murder, a stripped body or a man who never came back worries whoever notices, and it spreads when men shout or talk. The man who finds a murder sets off to warn another post, and you can stop him on the way. Worried guards keep together, carry flames, and look further to the side. A worried warlord stays in his hall.</p>
+<p><b>Accidents.</b> A man killed by fire, a fall, the river or something landing on him looks like bad luck, if nobody was chasing you. It alarms no one for long. You also carry one vial of poison.</p>
+<p><b>Your bow.</b> Tap yourself to see your reach in teal, and how far a whistle carries. Tap a guard to see whether you have a clear line to him. A shot takes two actions and one arrow, and does two damage if it hits. That drops an archer, but a swordsman survives and comes looking where it came from. You can also shoot out torches, posts, the winch and the gate. Arrows do not come back. Archers carry four of their own, so step beside a fallen one to take what he has left.</p>
+<p><b>Luring.</b> Knock on a shut door and someone on the other side comes to open it, lifting the bar if there is one, then steps out to look. Guards on your own side think nothing of it. Whistle to bring one to where you are, or throw one of your three stones to send him somewhere else. The nearest swordsman walks over and the rest only turn to look. A stone also knocks out a torch. Fool the same guard a third time and he calls for help.</p>
+<p><b>Slow ground.</b> An action of walking covers two tiles, but brush, mud, the riverbed, wreckage and bodies each count as two. With a heavy load, stepping into any of them takes two actions. Guards get three tiles a turn and slow down the same way. Shoved people and sliding tables stop when they hit it.</p>
+<p><b>Lifting and throwing.</b> You can lift bodies, tables and torches, carry them anywhere and throw them. Heavy things (bodies, tables) slow you to one tile per action, fly two tiles, take two actions to throw and do two damage. Torches are light, fly three tiles, do one damage and start a fire. From a ledge, everything heavier than a stone flies one tile further and hits for one more on the ground. Anyone hit is off balance and cannot parry. Tables can also be set down as barricades.</p>
+<p><b>Bodies.</b> Anyone you drop stays where he fell. A guard who sees a body he thinks was murdered shouts, and everyone who hears him searches for about six turns. Carry it into a bush or the dark: lifting costs an action, you walk one tile at a time, and dropping is free. </p>
+<p><b>Losing them.</b> Alert guards look all round. They head for where they last saw you, and give up after a few turns without a glimpse. Angry ones keep at it longer. A guard hurt by a trap checks where it came from, not where you are.</p>
+<p><b>Reading people.</b> The game only tells you what you could see for yourself. The badge by a guard shows what he is doing, and his face and bearing show the rest: flushed, pale, sweating, glancing about. Tap him for a closer look. What it means is up to you.</p>
+<p><b>No two guards are alike.</b> They react differently to noise, fire, bodies and losing a friend, and who is who changes each game. Watch what a man does before you count on him.</p>
+<p><b>Chance.</b> Anything you do to a person can fail, sneak attacks included. Objects and falling things never do. The text under the buttons gives the odds in words and what is moving them. Undo is free, but the same action always ends the same way.</p>
+<p><b>The wizard.</b> Pick Rogue or Wizard below the map, which starts a new game. The wizard has 4 health and no bow, and his staff does 1 damage. He has mana, and gets 1 back each turn.</p>
+<p><b>Fireball.</b> Two actions, three mana. It always bursts where you aim, covers 3 by 3 tiles, does two damage and sets everything alight, doors and you included. It is very loud.</p>
+<p><b>Drench.</b> One action, two mana. It puts out torches, braziers and fires on 3 by 3 tiles. Soaked ground will not burn for a while. Outside it turns to mud, and floors get slick, so people slide further and lose their footing.</p>
+<p><b>Wave.</b> One action, two mana. It throws back everyone in a line of three tiles, off ledges and into fires included. Bodies and stones go with it, and it slams shut doors open.</p>
+<p><b>Steam.</b> Fire meeting water makes steam, which nobody can see through for a few turns. Drench the ground, then set a fireball on it to vanish.</p>
+<p><b>Swordplay.</b> Striking a guard who faces you rarely works and does one damage. From his side or back it lands far more often and does two. Shoving him, or parrying his blow, puts him off balance.</p>
+<p><b>Defending yourself.</b> A swordsman will follow you up to two tiles to land his blow, so get well clear, or put a table, a door or slow ground between you. Moving makes you harder to hit. Guard costs an action and blunts the next blow. If it fails, he stumbles. Arrows cannot be blocked that way.</p>
+<p><b>Shove.</b> Sends a person or table two tiles. Hitting something hurts. A shoved brazier spills fire in that direction.</p>
+<p><b>Ledges.</b> The firing gallery in the guardhouse and the wall walk by the road gate each stand on two posts. Break either post, with two hits or with fire, and that ledge comes down, with anyone on it or under it. Stairs lead up to both. It is always dark underneath.</p>
+<p><b>The chandelier.</b> It hangs over the marked floor in the great hall. Break the winch in the corner and it falls for three damage and starts a fire.</p>
+<p><b>The sluice gate.</b> Two hits let the river in. The surge sweeps the channel to the right, and the current then drags people and tables two tiles a turn.</p>
+<p><b>Fire.</b> Wood burns for three turns and spreads, carpet goes up fast, dry grass burns briefly, and stone, silt and mud do not burn at all. Tables, doors, timber and bushes always catch. Burnt floor is charred and cannot catch again. A body left in the flames is gone after two turns. Guards will not walk through fire.</p>
+<p><b>Guards and fire.</b> Guards notice fire and dead lights. Some will fight a blaze, some will shout, some will run, so it makes a fine distraction if you pick your man.</p>
+<p><b>Light.</b> It matters everywhere now. The guardhouse is lit by its brazier and a torch, the hall by its chandelier and torches, and the sluice barely at all. Put a light out and you get darkness, but a guard who notices will come and light it again. A little daylight gets indoors, and none gets underground.</p>
+<p><b>Cover.</b> Tables, timber walls and posts stop arrows, yours included, but an archer on a ledge shoots over the posts holding it up. The archer only aims when he has a clear shot. Blades cannot reach between the ground and a ledge, so take the stairs, shoot him, or bring the ledge down.</p>
+</div></section>
+<style>
+.sense{background:var(--deep);padding:24px 16px 28px}
+.sense>div{max-width:1028px;margin:auto;display:grid;gap:8px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.sense h2,.sense p{grid-column:1/-1}.sense p{color:var(--soft)}
+.sense label{display:grid;grid-template-columns:1fr auto;gap:0 10px}
+.sense input{grid-column:1/-1;width:100%;height:36px}
+.sense .maps,.sense .tog{grid-column:1/-1}.sense .tog{display:flex;flex-wrap:wrap;gap:0 24px}.sense .tog label{display:flex;gap:10px}.sense .tog input{width:22px;height:22px}
+.sense>div>button{align-self:end}
+</style>
+<section class="sense"><div><h2>Test controls</h2><p>Choose what the map shows, and tune the guards. Slider changes apply straight away and survive a restart.</p>
+
+<div class="tog"><label><input type="checkbox" id="plans" checked>Show what guards are doing</label>
+<label><input type="checkbox" id="cones">Always show what guards can see</label>
+<label><input type="checkbox" id="rings">Show how far a shout carries</label>
+<label><input type="checkbox" id="omni">Show everything, with the hidden log</label></div>
+<label for="sight">Swordsman sight <b id="sight-v"></b><input type="range" id="sight" min="1" max="9"></label>
+<label for="asight">Archer sight <b id="asight-v"></b><input type="range" id="asight" min="1" max="9"></label>
+<label for="cone">Field of vision <b id="cone-v"></b><input type="range" id="cone" min="40" max="360" step="20"></label>
+<label for="shout">Shout carries <b id="shout-v"></b><input type="range" id="shout" min="0" max="14"></label>
+<label for="hear">Hearing <b id="hear-v"></b><input type="range" id="hear" min="0" max="9"></label>
+<label for="whistle-r">Whistle carries <b id="whistle-v"></b><input type="range" id="whistle-r" min="1" max="14"></label>
+<label for="toss">Thrown stone carries <b id="toss-v"></b><input type="range" id="toss" min="1" max="14"></label>
+<label for="bow">Your bow range <b id="bow-v"></b><input type="range" id="bow" min="2" max="12"></label>
+<label for="quiver">Arrows you start with <b id="quiver-v"></b><input type="range" id="quiver" min="0" max="12"></label>
+<label for="mana">Wizard mana <b id="mana-v"></b><input type="range" id="mana" min="3" max="15"></label>
+<label for="light">Torch light <b id="light-v"></b><input type="range" id="light" min="1" max="7"></label>
+<label for="night">Sight in the dark <b id="night-v"></b><input type="range" id="night" min="1" max="9"></label>
+<label for="phase">Length of each time of day <b id="phase-v"></b><input type="range" id="phase" min="2" max="20"></label>
+<label for="start">Time at the start <b id="start-v"></b><input type="range" id="start" min="0" max="3"></label>
+<button id="reset">Reset to defaults</button>
+</div></section>
+<script>
+/*ENGINE*/
+// The whole keep on one grid. Ground level is rows 0 to 18. The sluice runs underneath and is kept in its own rows (22 on), joined by the stairs marked v.
+const MAP=[
+'#################',
+'#.s=====#.......#',
+'#.......#.#...#.#',
+'#.......D.......#',
+'#.......#.......#',
+'#.......#.......#',
+'#.......#.#...#v#',
+'#.......#.......#',
+'######D#####D####',
+'#...............#',
+'#...b......b....#',
+'#.......b.......#',
+'#bb.......b...b.#',
+'#...b....m..b...#',
+'#.......mm.....b#',
+'#vmm.b..m...b...#',
+'#mm.bb......b.b.#',
+'#........s======#',
+'########G########','','','',
+'#########','#......v#','#.......#','#.......#','#~~~~~~~#','#~~~~~~~#','#.......#','#v......#','#########'];
+const LINK={'1,15':'1,29','1,29':'1,15','15,6':'7,23','7,23':'15,6'};
+const out=(x,y)=>y>8&&y<18, under=y=>y>19, useMap=()=>{};
+const area=(x,y)=>under(y)?'The river sluice':y>8?'The yard':y===8?'A doorway':x<8?'The guardhouse':x>8?'The great hall':'A doorway';
+// What the ground is made of decides how it takes fire: [turns it burns, chance per turn to catch from a neighbor]
+const mat=(x,y)=>{const c=MAP[y]?.[x];return c==='='||c==='s'?'wood':c==='~'?'silt':c==='m'?'mud':c==='v'?'stone':under(y)||y<9&&x<8?'wood':y<9?x===12?'cloth':'stone':'grass'};
+const BURN_FOR={wood:[3,.25],cloth:[2,.85],grass:[2,0]};
+const kindAt=(x,y)=>under(y)?1:y>8?2:x<8?0:3;
+const bush=(S,x,y)=>MAP[y]?.[x]==='b'&&!S.burnt?.[x+','+y];
+const channel=(x,y)=>MAP[y]?.[x]==='~',wet=(S,x,y)=>!!S.flow&&channel(x,y);
+const K=(x,y)=>x+','+y, D4=[[1,0],[-1,0],[0,1],[0,-1]], clone=o=>JSON.parse(JSON.stringify(o));
+const wall=(x,y)=>(MAP[y]?.[x]??'#')==='#', door=(x,y)=>MAP[y]?.[x]==='D', gate=(x,y)=>MAP[y]?.[x]==='G';
+const shut=(S,x,y)=>door(x,y)&&!S.doors[K(x,y)]; // doors: true is open, 'gone' is broken or burnt
+const high=(S,x,y)=>MAP[y]?.[x]==='='&&!S.fallen[y];
+// Two levels: the ground, and ledges on posts. A unit with up set is on the ledge; stairs are the only walkable link.
+const stairs=(x,y)=>MAP[y]?.[x]==='s', aloft=(S,u)=>!!u.up&&high(S,u.x,u.y), beneath=(S,u)=>high(S,u.x,u.y)&&!aloft(S,u);
+const at=(S,x,y,up)=>S.units.find(u=>u.x===x&&u.y===y&&aloft(S,u)===!!up), overhead=(S,x,y)=>at(S,x,y,1);
+const node=(x,y,up)=>K(x,y)+(up?',up':''), un=k=>{const[x,y,l]=String(k).split(',');return[+x,+y,l?1:0]};
+const where=(S,u)=>node(u.x,u.y,aloft(S,u)), pos=(S,u)=>aloft(S,u)?[u.x,u.y,1]:[u.x,u.y];
+// The level you arrive on when stepping to (a,b), or null if you cannot
+function step(S,x,y,up,a,b){if(wall(a,b))return null;if(up)return high(S,a,b)?1:stairs(a,b)&&b===y?0:null;
+  if(b===y&&stairs(x,y)&&high(S,a,b))return 1;if(b===y&&stairs(a,b)&&high(S,x,y))return null;return 0}
+// Ledges back onto an outer wall. This is the way their open edge faces: 1 down the map, -1 up it.
+const edge=(x,y)=>wall(x,y-1)?1:-1;
+// Can someone at a reach someone at b with a blade? Only on the same level, or between a ledge and the top of its stairs.
+function touch(S,ax,ay,au,bx,by,bu){if(Math.abs(ax-bx)+Math.abs(ay-by)!==1)return false;if(!!au===!!bu)return step(S,ax,ay,au,bx,by)===(au?1:0);return ay===by&&(au?stairs(bx,by):stairs(ax,ay))}
+const me=S=>S.units.find(u=>u.k==='you');
+const NAME={you:'You',sword:'A swordsman',lord:'The warlord',archer:'The archer'}, ONAME={torch:'torch',bars:'bar across the door',winch:'winch',wine:'wine table',gate:'sluice gate',beam:'corner post',table:'table',plank:'timber wall',brazier:'brazier'};
+const CFG={sight:6,asight:7,cone:140,shout:5,hear:3,whistle:7,toss:5,bow:7,quiver:4,mana:6,light:3,night:3,phase:8,start:0},N=[0,-1],E=[1,0],Z=[0,1],W=[-1,0];
+// Where the warlord is at night, dawn, day and dusk, and where his bodyguard stands
+const ROUTINE=[[[[12,3,Z],[13,1,E],[12,5,Z],[12,3,N]],[[13,6,Z],[11,6,Z],[11,6,W],[13,6,E]]],
+ [[[6,3,W],[5,3,Z],[3,5,E],[5,3,Z]],[[7,4,Z],[7,5,W],[6,4,W],[7,4,Z]]],
+ [[[7,10,Z],[8,14,Z],[8,15,Z],[8,14,E]],[[7,11,Z],[9,14,W],[9,15,N],[9,14,Z]]],
+ [[[12,5,N],[13,1,E],[12,3,Z],[13,1,E]],[[11,5,Z],[11,2,E],[11,3,Z],[13,6,N]]]];
+const POST=id=>id<10?'guardhouse':id<20?'sluice':id<30?'yard':'hall';
+function fresh(cfg=CFG,seed=Math.floor(Math.random()*1e9),cls='rogue'){
+  const S={v:11,vial:1,told:{},blatant:0,char:{},cls,soak:{},steam:{},seed,tries:{},moved:0,parry:0,cfg:{...cfg},doors:{},fallen:{},memo:{},flow:false,burnt:{},hung:true,bodies:[],stones:[],seen:0,ring:[],turn:1,ap:3,fire:{},rubble:{},killed:0,over:'',hit:[],
+  log:['The warlord is in the great hall. Its front door is barred from inside, but it is not the only way in.'],
+  objs:{'3,1':{t:'beam',hp:2},'7,1':{t:'beam',hp:2},'4,4':{t:'brazier',hp:1},'6,5':{t:'table',hp:2},'2,6':{t:'table',hp:2},'1,3':{t:'plank',hp:2},'2,3':{t:'plank',hp:2},
+    '9,1':{t:'winch',hp:1},'10,4':{t:'table',hp:2},'14,4':{t:'table',hp:2},'14,1':{t:'wine',hp:1},'12,8':{t:'bars',hp:3},
+    '10,17':{t:'beam',hp:2},'15,17':{t:'beam',hp:2},'10,10':{t:'brazier',hp:1},'5,13':{t:'table',hp:2},'12,14':{t:'table',hp:2},'4,9':{t:'torch',hp:1},'3,14':{t:'torch',hp:1},'15,12':{t:'torch',hp:1},
+    '1,26':{t:'gate',hp:2},'1,28':{t:'plank',hp:2},'2,28':{t:'plank',hp:2},'6,25':{t:'table',hp:2},'4,28':{t:'table',hp:2},'5,24':{t:'brazier',hp:1},'7,7':{t:'torch',hp:1},'9,7':{t:'torch',hp:1},'15,7':{t:'torch',hp:1},'1,23':{t:'torch',hp:1},'7,29':{t:'torch',hp:1}},
+  units:[{id:0,k:'you',x:8,y:17,hp:6},
+    guard(1,'sword',3,[[5,4,E],[5,4,E],[5,4,Z],[5,4,W]]),guard(2,'sword',3,[[6,6,W],[4,6,W],[4,5,N],[6,6,E]]),guard(3,'sword',3,[[7,3,W],[7,4,Z],[7,4,W],[7,3,Z]]),guard(4,'archer',2,[[6,1,N],[7,1,Z],[6,1,N],[5,1,Z]]),
+    guard(30,'lord',5,ROUTINE[0][0]),guard(31,'sword',3,ROUTINE[0][1]),guard(32,'sword',3,[[15,2,W],[15,3,W],[15,4,Z],[15,3,W]]),
+    guard(21,'sword',3,[[7,10,Z],[6,12,W],[2,12,Z],[3,11,E]]),guard(22,'sword',3,[[13,11,W],[13,14,Z],[9,15,W],[9,11,N]]),guard(24,'archer',2,[[13,17,Z],[14,17,N],[13,17,Z],[12,17,N]]),
+    guard(11,'sword',3,[[6,28,E],[6,28,Z],[5,29,W],[6,28,N]]),guard(12,'sword',3,[[7,27,W],[5,26,W],[3,27,W],[5,27,E]]),guard(13,'sword',3,[[6,23,Z],[6,23,W],[6,23,Z],[6,23,E]]),guard(14,'archer',2,[[3,24,Z],[4,24,Z],[3,24,Z],[2,24,Z]])]};
+  if(cls==='wizard')Object.assign(me(S),{hp:4,max:4,arrows:0,wiz:1});S.units.find(u=>u.id===21).torch=true;for(const u of S.units)if(u.k!=='you'){u.mood='';u.moodT=0;u.temper=u.k==='lord'?'brave':['brave','nervous','lazy','loyal'][Math.floor(hash(seed+'temper'+u.id)*4)]}remember(S);return S}
+function guard(id,k,hp,route){return{id,k,hp,up:k==='archer'?1:0,x:route[0][0],y:route[0][1],face:route[0][2],route,i:0,st:'calm',goal:null,lost:0,cry:0}}
+const far=(a,b,x,y)=>Math.hypot(a-x,b-y);
+// How far sound has to travel from a tile. Walls stop it, so it goes round by the doorways, and a shut door costs it two tiles.
+function hearing(S,x,y,n,block){const d={[K(x,y)]:0},q=[[x,y]];
+  while(q.length){const[a,b]=q.shift(),c=d[K(a,b)];
+    for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){if(!i&&!j)continue;const X=a+i,Y=b+j;if(wall(X,Y)||K(X,Y)===block||(i&&j&&(wall(X,b)||wall(a,Y)||door(X,Y)||door(a,b))))continue;const e=c+(i&&j?1.42:1)+(shut(S,X,Y)?2:0),k=K(X,Y);if(e<=n+.01&&!(d[k]<=e)){d[k]=e;q.push([X,Y])}}
+    const l=LINK[K(a,b)];if(l&&c+2<=n&&!(d[l]<=c+2)){d[l]=c+2;q.push(l.split(',').map(Number))}}
+  return d}
+const ripple=(S,h,c)=>({c,k:Object.keys(h)});
+// What you can see. If a guard could see you, you can see him.
+function canSee(S,x,y,up){const p=me(S),A=aloft(S,p),above=up||A;if(p.x===x&&p.y===y)return!!up===A;if(under(p.y)!==under(y)||(up&&beneath(S,p))||(A&&!up&&high(S,x,y))||(far(x,y,p.x,p.y)>1.5&&(S.steam[K(x,y)]||S.steam[K(p.x,p.y)])))return false;
+  return clear(S,p.x,p.y,x,y,above)||clear(S,x,y,p.x,p.y,above)}
+const known=(S,u)=>u.k==='you'||canSee(S,u.x,u.y,aloft(S,u));
+// Remember where guards were last seen, or heard walking about nearby
+function remember(S,before){const p=me(S),ears=before?hearing(S,p.x,p.y,5):{};
+  for(const u of S.units){if(u===p)continue;if(known(S,u))S.memo[u.id]={k:u.k,x:u.x,y:u.y,up:aloft(S,u)?1:0,t:S.turn};else if(before&&before[u.id]&&before[u.id]!==where(S,u)&&K(u.x,u.y)in ears)S.memo[u.id]={k:u.k,x:u.x,y:u.y,up:aloft(S,u)?1:0,t:S.turn,heard:1}}
+  for(const id in S.memo){const m=S.memo[id],u=S.units.find(u=>u.id==id);if(!u||(!known(S,u)&&canSee(S,m.x,m.y,m.up)))delete S.memo[id]}}
+// Only report what you could have noticed. The rest goes in the log marked as hidden, for debugging.
+function tell(S,u,m,heard){if(known(S,u))say(S,m);else{say(S,'\u0001'+m);if(heard&&K(u.x,u.y)in hearing(S,me(S).x,me(S).y,9))say(S,heard)}}
+// ---------- luck. A roll depends only on the situation, so undoing and repeating an action gives the same result.
+function hash(t){let h=2166136261;for(const c of String(t)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}h^=h>>>16;h=Math.imul(h,2246822507);h^=h>>>13;h=Math.imul(h,3266489909);h^=h>>>16;return(h>>>0)/4294967296}
+function chance(S,o,key){const n=S.tries[key]=(S.tries[key]||0)+1,x=hash([S.seed,S.turn,key,n].join('|'));say(S,'\u0001'+key+': needed under '+Math.round(o.p*100)+', rolled '+Math.round(x*100)+(o.why.length?' ('+o.why.join(', ')+')':''));return x<o.p}
+const fix=(p,why)=>({p:Math.max(.05,Math.min(.97,p)),why});
+const side=(S,u)=>{const p=me(S),dx=p.x-u.x,dy=p.y-u.y,c=(dx*u.face[0]+dy*u.face[1])/(Math.hypot(dx,dy)*Math.hypot(...u.face)||1);return c>.7?'front':c<-.7?'back':'side'};
+// Your chances against a person. Objects and falling things never roll.
+function odds(S,m,u){const p=me(S),w=[],at0=side(S,u),aware=u.st==='alert',d=far(u.x,u.y,p.x,p.y);let c;
+  if(m==='shoot'||m==='throw'){c=m==='shoot'?.95-.05*Math.max(0,d-2):.85-.1*Math.max(0,d-1);if(d>3)w.push('he is a long way off');if(!aware){c+=.05;w.push('he gives no sign of seeing you')}else{c-=.08;w.push('he is watching you')}
+    if(d>2&&!lit(S,u.x,u.y,aloft(S,u))){c-=.2;w.push('he is in the dark')}}
+  else if(!aware){c=.97;w.push('he gives no sign of seeing you');if(p.garb&&fooled(S,u)&&at0==='front')w.push('he takes you for a friend');else if(at0==='front'){c-=.12;w.push('he is facing your way')}if(u.mood==='uneasy'){c-=.08;w.push('he keeps glancing about')}}
+  else{c=m==='shove'?{front:.6,side:.8,back:.9}[at0]:{front:.35,side:.7,back:.9}[at0];w.push({front:'he is facing you',side:'you are at his side',back:'you are behind him'}[at0])}
+  if(S.cls==='wizard'&&(m==='strike'||m==='shove')){c-=.15;w.push('you are no fighter')}
+  if(u.off){c+=.25;w.push('he is off balance')}if(slow(S,u.x,u.y,aloft(S,u))&&m!=='shoot'&&m!=='throw'){c+=.07;w.push('he has poor footing')}else if(slick(S,u.x,u.y)&&m!=='shoot'){c+=.1;w.push('the floor is slick under him')}
+  if(u.mood==='afraid'){c+=.1;w.push('his hands are shaking')}if(u.mood==='angry'&&m==='strike'&&aware){c+=.08;w.push('he is swinging wildly')}if(u.k==='lord'){c-=.1;w.push('the warlord moves like a veteran')}
+  return fix(c,w)}
+// A guard's chances against you
+function menace(S,e){const p=me(S),w=[],d=far(e.x,e.y,p.x,p.y);let c=e.k==='archer'?.85-.05*Math.max(0,d-3):.75;
+  if(S.moved){c-=Math.min(.3,.07*S.moved);w.push('you are on the move')}if(S.parry&&e.k!=='archer'){c-=.45;w.push('your guard is up')}if(e.k==='archer'&&bush(S,p.x,p.y)){c-=.15;w.push('the bush hides you')}
+  if(slow(S,p.x,p.y,aloft(S,p))){c+=.1;w.push('you have poor footing')}else if(slick(S,p.x,p.y)){c+=.08;w.push('the floor is slick under you')}if(e.off){c-=.3;w.push('he is off balance')}if(e.mood==='angry'&&e.k!=='archer'){c+=.1;w.push('he is swinging hard')}if(e.mood==='afraid'){c-=.2;w.push('his hands are shaking')}
+  if(e.k==='lord'){c+=.1;w.push('the warlord handles his sword well')}return fix(c,w)}
+// ---------- temperament and mood. Temperament never changes and you learn it by watching. Mood is on his face.
+const REACT={brave:{fire:'uneasy',magic:'uneasy',noise:'',body:'angry',hurt:'angry',fall:'angry',spot:'angry'},nervous:{fire:'afraid',magic:'afraid',noise:'uneasy',body:'afraid',hurt:'afraid',fall:'afraid',spot:'uneasy'},lazy:{fire:'uneasy',magic:'afraid',noise:'',body:'uneasy',hurt:'afraid',fall:'uneasy',spot:'uneasy'},loyal:{fire:'uneasy',magic:'uneasy',noise:'uneasy',body:'angry',hurt:'uneasy',fall:'angry',spot:'uneasy'}};
+const NATURE={brave:'the brave sort. He gets angry, not scared',nervous:'the nervous sort. He scares easily',lazy:'lazy. He does as little as he can',loyal:'loyal. He calls for his friends and stands by them'},patience=u=>(u.mood==='angry'?4:2)+(u.temper==='lazy'?-1:u.temper==='nervous'?1:0);
+function learn(S,u){if(u.learned||!known(S,u))return;u.learned=1;if(u.k!=='lord')say(S,'\u0001'+u.id+' is '+NATURE[u.temper]+'.')}
+function react(S,u,ev){const m=REACT[u.temper][ev],rank={'':0,uneasy:1,angry:2,afraid:2};if(ev!=='noise')learn(S,u);if(!m||rank[m]<rank[u.mood]||m===u.mood)return;u.mood=m;u.moodT=0;tell(S,u,NAME[u.k]+({uneasy:' glances about and grips his weapon.',angry:' goes red and bares his teeth.',afraid:' goes pale and starts to shake.'}[m]))}
+const shrugs=(S,u)=>{if(u.temper!=='lazy'||u.shrug||u.st!=='calm')return false;u.shrug=1;tell(S,u,NAME[u.k]+' glances up, then goes back to what he was doing.');learn(S,u);return true};
+const LOW={brazier:1,torch:1}; // too thin to hide behind
+// When the line runs exactly between two tiles, either one blocks it. That keeps sight the same in every direction.
+function clear(S,ax,ay,bx,by,above){const dx=bx-ax,dy=by-ay,n=Math.max(Math.abs(dx),Math.abs(dy)),both=v=>{const f=Math.floor(v);return Math.abs(v-f-.5)<1e-6?[f,f+1]:[Math.round(v)]};
+  for(let i=1;i<n;i++)for(const a of both(ax+dx*i/n))for(const b of both(ay+dy*i/n)){const o=S.objs[K(a,b)];if(wall(a,b)||shut(S,a,b)||S.steam[K(a,b)]||(o&&!LOW[o.t]&&!(above&&o.t==='beam')&&!(above==='lob'&&o.t==='table')))return false}return true}
+// Light only matters outside. Every source is [x, y, radius].
+function lights(S){const L=S.hung?[[12,4,S.cfg.light]]:[];for(const[k,o]of Object.entries(S.objs))if(LOW[o.t]&&!o.out)L.push([...k.split(',').map(Number),S.cfg.light]);
+  for(const k in S.fire)L.push([...k.split(',').map(Number),2]);for(const u of S.units)if(u.torch||u.carry?.t==='torch'&&!u.carry.out)L.push([u.x,u.y,Math.max(1,S.cfg.light-1)]);return L}
+// Time of day: 0 night, 1 dawn, 2 day, 3 dusk. Turn 1 begins the starting phase.
+const TIMES=['Night','Dawn','Day','Dusk'];
+const clock=S=>(S.turn-1)/S.cfg.phase+S.cfg.start,phase=S=>Math.floor(clock(S)+1e-9)%4;
+const dark=(S,x,y)=>under(y)?S.cfg.night:out(x,y)?[S.cfg.night,S.cfg.night+1,99,S.cfg.night+1][phase(S)]:S.cfg.night+[0,1,2,1][phase(S)]; // indoors, daylight only creeps in; // how far guards see into unlit ground
+const lit=(S,x,y,up)=>high(S,x,y)&&!up?lights(S).some(([a,b])=>far(a,b,x,y)<1.6):out(x,y)&&phase(S)===2||lights(S).some(([a,b,n])=>far(a,b,x,y)<=n+.01&&clear(S,a,b,x,y));
+function douse(S,x,y,how){const o=S.objs[K(x,y)],saw=S.units.filter(u=>u.k!=='you'&&u.st==='calm'&&sees(S,u,x,y));if(how==='out')o.out=true;else delete S.objs[K(x,y)];
+  for(const u of saw){u.st='search';u.goal=[x,y];u.lost=0;u.face=[x-u.x,y-u.y];tell(S,u,NAME[u.k]+' turns toward the dead light.');u.job='light'}}
+function sees(S,u,x,y,up){const above=aloft(S,u);if(high(S,x,y)&&!up&&above||up&&beneath(S,u))return false;const shade=!up&&high(S,x,y);
+  const dx=x-u.x,dy=y-u.y,d=Math.hypot(dx,dy);if(!d||d>(u.k==='archer'?S.cfg.asight:S.cfg.sight)+(out(x,y)&&phase(S)===2?2:0)+.01)return false; // daylight carries two tiles further
+  if(d>1.5&&(bush(S,x,y)||S.steam[K(x,y)]||S.steam[K(u.x,u.y)]))return false;
+  if(u.st!=='alert'){const c=(dx*u.face[0]+dy*u.face[1])/d/(Math.hypot(...u.face)||1);if(Math.acos(Math.max(-1,Math.min(1,c)))*360/Math.PI>S.cfg.cone+(u.mood==='uneasy'||u.wary>1?40:0)+.01)return false}
+  return clear(S,u.x,u.y,x,y,up||above)&&(d<=(shade?S.cfg.night:dark(S,x,y))+.01||lit(S,x,y,up))}
+function watched(S,u){const t=[],n=11;for(let y=Math.max(1,u.y-n);y<Math.min(MAP.length-1,u.y+n);y++)for(let x=Math.max(1,u.x-n);x<Math.min(16,u.x+n);x++)if(!wall(x,y)){if(sees(S,u,x,y))t.push(K(x,y));if(high(S,x,y)&&sees(S,u,x,y,1))t.push(node(x,y,1))}return t}
+function wake(S,u){const p=me(S);if(p.garb)u.wise=p.garb.id;u.talk=0;u.wary=Math.max(1,u.wary||0);u.hold=0;u.st='alert';u.goal=pos(S,p);if(p.x!==u.x||p.y!==u.y)u.face=[p.x-u.x,p.y-u.y];u.lost=0;react(S,u,'spot');u.cry=u.mood==='angry'&&u.temper!=='loyal'&&u.k!=='lord'?0:1;S.seen=1}
+// A uniform fools anyone who has no reason to doubt it. Wise men know that particular uniform is stolen.
+const fooled=(S,u)=>{const p=me(S);return!!p.garb&&u.st!=='alert'&&u.wise!==p.garb.id&&!S.blatant&&held(S)!=='body'};
+// How close you can get before he starts looking at your face
+const reachOfDoubt=(S,u)=>{const p=me(S);return(u.k==='lord'?4:POST(u.id)===POST(p.garb.id)?3.2:1.6)+(u.st==='search'||u.wary>1?1:0)-(lit(S,p.x,p.y,aloft(S,p))?0:1)};
+function doubt(S){const p=me(S);for(const u of S.units){if(u===p)continue;const d=far(u.x,u.y,p.x,p.y);
+  if(!p.garb||!fooled(S,u)||!sees(S,u,p.x,p.y,aloft(S,p))||d>Math.max(1,reachOfDoubt(S,u))+.01){u.doubt=Math.max(0,(u.doubt||0)-1);continue}
+  u.doubt=(u.doubt||0)+(d<1.6&&POST(u.id)===POST(p.garb.id)?2:1);u.face=[p.x-u.x,p.y-u.y];if(u.doubt>2){u.doubt=0;wake(S,u);say(S,NAME[u.k]+' shouts: "That is not one of ours!"')}else tell(S,u,NAME[u.k]+(u.doubt>1?' frowns and steps closer to see your face.':' looks you up and down.'))}}
+function check(S){if(S.over)return;const p=me(S);for(const u of S.units)if(u!==p&&sees(S,u,p.x,p.y,aloft(S,p))&&!fooled(S,u)){if(u.st!=='alert'){wake(S,u);say(S,NAME[u.k]+' looks right at you and cries out!')}else u.goal=pos(S,p)}
+  // Fire they did not expect. Who fights it, who shouts and who runs depends on the man.
+  const F=Object.keys(S.fire);if(F.length)for(const u of S.units){if(u===p||u.st==='alert'||u.job==='fire'||u.cry||(u.fireT&&S.turn-u.fireT<4))continue;const k=F.find(k=>{const[x,y]=un(k);return sees(S,u,x,y)||far(u.x,u.y,x,y)<1.6&&!beneath(S,u)});if(!k)continue;
+    const[x,y]=un(k);u.fireT=S.turn;u.hold=0;u.st='search';u.goal=[x,y];u.lost=0;u.trek=0;if(u.x!==x||u.y!==y)u.face=[x-u.x,y-u.y];tell(S,u,NAME[u.k]+' turns and points at the fire!');react(S,u,'fire');
+    if(u.k==='archer'||u.temper==='lazy'){u.hold=1;u.cry=1}else if(u.temper==='nervous')u.cry=1;else{u.job='fire';if(u.temper==='loyal')u.cry=1}}
+  // Guards react to a body only when they can actually see it. Shadows and bushes hide one just as they hide you.
+  for(const b of S.bodies)if(!b.found)for(const u of S.units){if(u===p||!(sees(S,u,b.x,b.y,b.top)||(u.x===b.x&&u.y===b.y&&!!b.top===aloft(S,u))))continue;b.found=1;if(u.k==='sword'&&(b.bare||!b.acc))u.news=1;if(b.bare)u.wise=b.id;if(!b.acc||b.bare)u.wary=Math.min(3,(u.wary||0)+(u.wary?1:2));if(u.st==='alert')break;
+    u.hold=0;u.st='search';u.goal=b.top?[b.x,b.y,1]:[b.x,b.y];u.lost=b.acc&&!b.bare?1:-3;u.cry=1;u.talk=0;if(u.x!==b.x||u.y!==b.y)u.face=[b.x-u.x,b.y-u.y];tell(S,u,NAME[u.k]+(b.bare?' stops dead. The man on the ground has been stripped of his uniform.':b.acc?' finds a body and shakes his head. "What a way to go."':' stops dead at a body.'));react(S,u,'body');break}}
+// A lure: the nearest swordsman walks over, everyone else who hears it only turns to look.
+function lure(S,x,y,n,up,from){const d=hearing(S,...(from||[x,y]),n),D=u=>d[K(u.x,u.y)],h=S.units.filter(u=>u.k!=='you'&&u.st!=='alert'&&!u.cry&&D(u)!==undefined&&!shrugs(S,u));
+  const go=h.filter(u=>u.k==='sword').sort((a,b)=>D(a)-D(b))[0]||h.find(u=>u.k==='lord');
+  for(const u of h){react(S,u,'noise');u.st='search';u.goal=up?[x,y,1]:[x,y];u.lost=0;u.hold=u!==go;if(u.x!==x||u.y!==y)u.face=[x-u.x,y-u.y]}
+  const seen=h.filter(u=>known(S,u));if(!seen.length)say(S,'Nobody you can see reacts.');
+  if(go)tell(S,go,NAME[go.k]+' comes to look.'+(seen.length>1?' '+(seen.length-1)+' more look that way.':''));else if(seen.length)say(S,'The archer looks toward the sound.');
+  if(go){go.lures=(go.lures||0)+1;if(go.lures%3===0){go.cry=1;tell(S,go,'He stops, frowns, and draws breath to shout.')}}}
+// Only people on the other side care about a knock. To anyone behind you it is an ordinary sound.
+function knock(S,x,y){const p=me(S),k=K(x,y),fx=2*x-p.x,fy=2*y-p.y,near=hearing(S,fx,fy,9,k),D=u=>near[K(u.x,u.y)],free=S.units.filter(u=>u.k!=='you'&&u.st!=='alert'&&!u.cry&&!aloft(S,u));
+  const go=free.filter(u=>u.k==='sword'&&D(u)!==undefined).sort((a,b)=>D(a)-D(b))[0]||free.find(u=>u.k==='lord'&&D(u)!==undefined);
+  for(const u of S.units)if(u!==go&&u.k!=='you'&&u.st==='calm'&&K(u.x,u.y)in near){u.st='search';u.goal=[x,y];u.hold=1;u.lost=0;if(u.x!==x||u.y!==y)u.face=[x-u.x,y-u.y]}
+  if(!go)return say(S,'No answer.');
+  Object.assign(go,{st:'search',job:'door',door:k,out:[p.x,p.y],goal:[fx,fy],hold:0,lost:0,trek:0});say(S,'You hear someone coming to the door.')}
+// Every tile an arrow could reach from here: in range, with nothing in the way
+function bowReach(S){const p=me(S),t=[],n=S.cfg.bow,ok=(x,y,up)=>arrow(S,p,x,y,up).some(([a,b,l])=>a===x&&b===y&&!!l===!!up);
+  for(let y=p.y-n;y<=p.y+n;y++)for(let x=p.x-n;x<=p.x+n;x++){if(wall(x,y)||(x===p.x&&y===p.y)||far(x,y,p.x,p.y)>n+.01)continue;
+    if(!(aloft(S,p)&&high(S,x,y))&&ok(x,y))t.push([x,y]);if(high(S,x,y)&&!beneath(S,p)&&ok(x,y,1))t.push([x,y,1])}return t}
+const arrows=S=>me(S).arrows??S.cfg.quiver;
+function loot(S){const p=me(S);if(S.cls==='wizard')return;for(const b of S.bodies)if(b.arrows>0&&!!b.top===aloft(S,p)&&far(b.x,b.y,p.x,p.y)<1.6){p.arrows=arrows(S)+b.arrows;say(S,'You take '+b.arrows+(b.arrows>1?' arrows':' arrow')+' from the fallen archer.');b.arrows=0}}
+// Drawing a bow takes two actions. An arrow does two damage to a person, or one hit to an object.
+function shoot(S,x,y,up){const p=me(S),u=up?overhead(S,x,y):at(S,x,y),o=S.objs[K(x,y)],dx=Math.sign(x-p.x),dy=Math.sign(y-p.y);S.ap--;p.arrows=arrows(S)-1;
+  if(u){if(chance(S,odds(S,'shoot',u),'shoot '+u.id))return hurt(S,u,2,['is hit by your arrow',''],u.st==='alert'?undefined:pos(S,p));
+    say(S,'Your arrow flies wide.');if(u.st!=='alert'){u.hold=0;u.st='search';u.goal=pos(S,p);u.lost=0;u.face=[p.x-u.x,p.y-u.y];react(S,u,'noise');say(S,'He flinches, and turns your way.')}return}
+  const quiet=o.t==='torch';hitObj(S,x,y,Math.abs(x-p.x)>=Math.abs(y-p.y)?dx:0,Math.abs(x-p.x)>=Math.abs(y-p.y)?0:dy);if(!quiet)noise(S,x,y,S.cfg.hear)}
+const stones=S=>me(S).stones??3;
+function whistle(S){if(S.over||S.ap<1)return false;S.blatant=0;const p=me(S);S.hit=[];S.ap--;S.ring=[ripple(S,hearing(S,p.x,p.y,S.cfg.whistle),'#35c4b5')];say(S,'You whistle.');lure(S,p.x,p.y,S.cfg.whistle,aloft(S,p));check(S);return true}
+function toss(S,x,y,up){const p=me(S),u=up?overhead(S,x,y):at(S,x,y),o=up?null:S.objs[K(x,y)];p.stones=stones(S)-1;S.ring=[ripple(S,hearing(S,x,y,S.cfg.toss),'#35c4b5')];
+  if(o?.t==='torch'&&!o.out){say(S,'Your stone knocks the torch out.');douse(S,x,y,'out')}else say(S,u?'Your stone hits '+(u.k==='sword'?'a swordsman.':NAME[u.k].toLowerCase()+'.'):'Your stone clatters down.');
+  lure(S,x,y,S.cfg.toss,up);
+  if(u&&u.st!=='alert'){u.hold=0;u.st='search';u.goal=pos(S,p);u.lost=0;u.face=[p.x-u.x,p.y-u.y];say(S,'He turns to see who threw that.')}
+  if(wet(S,x,y))say(S,'The river takes the stone.');else{S.stones.push(up?[x,y,1]:o?open(S,x,y):[x,y])}}
+// Anything you can lift has a weight, and weight decides everything else about carrying and throwing it.
+const WEIGHT={stone:1,torch:2,table:3,body:3}, held=S=>{const c=me(S).carry;return c?c.t||'body':null}, weigh=t=>WEIGHT[t]||1;
+const pace=S=>held(S)&&weigh(held(S))>2?1:2, effort=t=>weigh(t)>2?2:1; // tiles per action, actions per throw
+const range=(S,t)=>[0,5,3,2][weigh(t)]+(aloft(S,me(S))&&weigh(t)>1?1:0);
+const impact=(S,t,up)=>weigh(t)<2?0:weigh(t)-1+(aloft(S,me(S))&&!up?1:0); // a drop from a ledge adds one
+function land(S,c,x,y,up){const t=c.t||'body';
+  if(t==='body'){S.bodies.push({...c,x,y,top:!!up});return}
+  if(t==='torch'&&!c.out){if(wet(S,x,y))say(S,'The torch hisses out in the river.');else{say(S,'The torch bursts into flame where it lands.');ignite(S,x,y,true,true)}return}
+  if(t==='table'&&c.hp<2){say(S,'The table smashes to pieces.');return}
+  const[a,b]=at(S,x,y)||S.objs[K(x,y)]?open(S,x,y):[x,y];S.objs[K(a,b)]=t==='table'?{t,hp:c.hp-1}:{t,hp:1,out:true}}
+function hurl(S,x,y,up){const p=me(S),c=p.carry,t=held(S),u=at(S,x,y,up),n=impact(S,t,up),high0=aloft(S,p)&&!up;S.ap-=effort(t)-1;delete p.carry;S.ring=[ripple(S,hearing(S,x,y,S.cfg.hear),'#35c4b5')];
+  if(u&&!high0&&!chance(S,odds(S,'throw',u),'throw '+u.id))say(S,'He ducks, and the '+t+' goes past him.');
+  else if(u){u.off=S.turn;hurt(S,u,n,[high0?'is flattened by a falling '+t:'is hit by a flying '+t,''],u.st==='alert'?undefined:pos(S,p))}
+  else{say(S,'The '+t+' lands with a '+(weigh(t)>2?'crash.':'clatter.'));if(!up&&S.objs[K(x,y)])hitObj(S,x,y,Math.sign(x-p.x),0)}
+  land(S,c,x,y,up);noise(S,x,y,S.cfg.hear)}
+function drop(S){const p=me(S);if(held(S)!=='body')return;S.hit=[];S.bodies.push({...p.carry,x:p.x,y:p.y,top:aloft(S,p)});delete p.carry;say(S,bush(S,p.x,p.y)?'You hide the body in the bush.':lit(S,p.x,p.y)?'You put the body down in plain view.':'You leave the body in the dark.');check(S)}
+function noise(S,x,y,n){const d=hearing(S,x,y,n);for(const u of S.units)if(u.k!=='you'&&u.st==='calm'&&K(u.x,u.y)in d&&!shrugs(S,u)){u.hold=0;u.st='search';u.goal=[x,y];u.lost=0;if(u.x!==x||u.y!==y)u.face=[x-u.x,y-u.y];tell(S,u,NAME[u.k]+' turns his head.');react(S,u,'noise')}}
+const say=(S,m)=>{S.log.push(m);if(m[0]!=='\u0001')S.said=(S.said||0)+1;if(S.log.length>300)S.log.shift()};
+// spot: where harm seemed to come from, when it was not a direct blow
+const QUIVER=4; // what an enemy archer carries
+function hurt(S,u,n,why,spot){
+  if(u.hp<=0)return;u.hp-=n;S.hit.push(where(S,u));
+  tell(S,u,(u.k==='you'?'You ':NAME[u.k]+' ')+(u.k==='you'?why[1]:why[0])+' (-'+n+')'+(u.hp<=0&&u.k!=='you'?', and goes down.':'.'),'You hear a cry of pain.');
+  if(u.hp<=0&&u.k==='lord'){S.killed=1;S.lordAcc=(why===BURN||/crushed|battered|rammed|swept|clutches|falls from/.test(why[0]))?1:0;say(S,'The warlord is dead. Get back to the road.')}
+  if(u.hp<=0&&u.torch){u.torch=false;say(S,'His torch falls and sets the ground alight.');ignite(S,u.x,u.y,false,true)}
+  if(u.hp<=0){if(u.k==='you'){u.hp=0;S.over='lost'}else{const ledge=aloft(S,u);S.units=S.units.filter(v=>v!==u);for(const v of S.units)if(v.k!=='you'&&v.hp>0&&sees(S,v,u.x,u.y,ledge))react(S,v,'fall');S.bodies.push({id:u.id,acc:(why===BURN||/crushed|battered|rammed|swept|clutches|falls from/.test(why[0]))&&!S.units.some(v=>v.st==='alert'),top:ledge,k:u.k,x:u.x,y:u.y,found:0,arrows:u.k==='archer'?u.arrows??QUIVER:0})}}
+  if(u.k!=='you'&&u.hp>0)react(S,u,'hurt');
+  if(u.k!=='you'&&u.hp>0&&u.st!=='alert'){const p=me(S),direct=!spot&&why!==BURN;
+    if(direct&&(far(u.x,u.y,p.x,p.y)<1.6||sees(S,{...u,st:'alert'},p.x,p.y,aloft(S,p))))wake(S,u);
+    else if(spot||u.st==='calm'){u.hold=0;u.st='search';u.goal=spot||pos(S,u);u.lost=0;if(u.goal[0]!==u.x||u.goal[1]!==u.y)u.face=[u.goal[0]-u.x,u.goal[1]-u.y];tell(S,u,NAME[u.k]+' spins round, searching.')}}
+}
+const BURN=['burns','burn'];
+function ignite(S,x,y,harm,fuel){if(wall(x,y)||gate(x,y)||wet(S,x,y)||S.soak[K(x,y)])return;const b=BURN_FOR[mat(x,y)],k0=K(x,y),feed=fuel||bush(S,x,y)||door(x,y)||S.objs[k0]&&!LOW[S.objs[k0].t]||S.bodies.some(b=>b.x===x&&b.y===y);if((!b||S.char[k0])&&!feed)return;if(door(x,y))S.doors[K(x,y)]='gone';S.fire[k0]=b&&!S.char[k0]?Math.max(b[0],feed?2:0):2;if(bush(S,x,y))(S.burnt??={})[K(x,y)]=1;if(harm)for(const u of[at(S,x,y),overhead(S,x,y)])if(u)hurt(S,u,1,BURN)}
+function tip(S,x,y,dx,dy){const cold=S.objs[K(x,y)]?.out;delete S.objs[K(x,y)];if(cold)return say(S,'The cold brazier clatters over.');say(S,'The brazier tips over and spills fire.');for(let i=0;i<3;i++){const a=x+dx*i,b=y+dy*i;if(wall(a,b))break;ignite(S,a,b,true,i<2)}}
+function collapse(S,px,py){if(S.fallen[py])return;const spots=new Set();[...MAP[py]].forEach((c,x)=>{if(c==='='){spots.add(K(x,py));spots.add(K(x,py+edge(x,py)))}});
+  S.fallen[py]=1;say(S,'The post snaps and the '+(out(px,py)?'wall walk':'gallery')+' comes down!');noise(S,px,py,14);
+  for(const k of spots){const[x,y]=k.split(',').map(Number);S.rubble[k]=1;S.hit.push(k);if(S.objs[k]&&S.objs[k].t!=='brazier')delete S.objs[k];for(const b of S.bodies)if(b.x===x&&b.y===y)b.top=false;for(const u of S.units.filter(u=>u.x===x&&u.y===y))hurt(S,u,2,['is crushed','are crushed'],[px,py])}
+  S.stones=S.stones.map(([a,b,l])=>b===py?[a,b]:l?[a,b,l]:[a,b]);for(const u of S.units)if(u.up&&u.y===py){u.up=0;if(S.units.some(v=>v!==u&&v.x===u.x&&v.y===u.y))[u.x,u.y]=open(S,u.x,u.y)}}
+function chandelier(S){S.hung=false;say(S,'The chain runs loose and the chandelier crashes down!');noise(S,12,4,14);
+  for(let y=3;y<6;y++)for(let x=11;x<14;x++){const k=K(x,y);S.hit.push(k);S.rubble[k]=1;delete S.objs[k];const u=at(S,x,y);if(u)hurt(S,u,3,['is crushed','are crushed'],[9,1])}
+  for(let y=3;y<6;y++)ignite(S,12,y,true,true);ignite(S,11,4,true,true);ignite(S,13,4,true,true)}
+// Nearest open tile, for anyone coming through a door
+function open(S,x,y){const q=[[x,y]],seen={};while(q.length){const[a,b]=q.shift(),k=K(a,b);if(seen[k])continue;seen[k]=1;if(wall(a,b)||gate(a,b)||shut(S,a,b))continue;if(!S.objs[k]&&!at(S,a,b))return[a,b];for(const[c,d]of D4)q.push([a+c,b+d])}return[x,y]}
+function carry(S,n){for(const b of S.bodies)if(channel(b.x,b.y))b.x=Math.min(7,b.x+n);
+  const things=[...S.units.filter(u=>channel(u.x,u.y)).map(u=>({u,x:u.x,y:u.y})),...Object.entries(S.objs).filter(([k,o])=>o.t!=='gate'&&channel(...k.split(',').map(Number))).map(([k,o])=>({o,x:+k.split(',')[0],y:+k.split(',')[1]}))].sort((a,b)=>b.x-a.x);
+  for(const t of things)for(let i=0;i<n;i++){const a=t.x+1,v=at(S,a,t.y);
+    if(wall(a,t.y)){if(t.u)hurt(S,t.u,1,['is battered against the grate','are battered against the grate'],[t.u.x,t.u.y]);break}
+    if(v){if(t.o)hurt(S,v,1,['is rammed by the '+ONAME[t.o.t],'are rammed by the '+ONAME[t.o.t]]);break}
+    if(S.objs[K(a,t.y)])break;
+    if(t.o){delete S.objs[K(t.x,t.y)];S.objs[K(a,t.y)]=t.o}else t.u.x=a;t.x=a}}
+function flood(S){S.flow=true;say(S,'The gate bursts and the river roars through!');noise(S,1,26,14);
+  for(const k of Object.keys(S.fire))if(channel(...k.split(',').map(Number)))delete S.fire[k];
+  for(const u of S.units.filter(u=>channel(u.x,u.y)))hurt(S,u,1,['is swept away','are swept away'],[1,26]);carry(S,9)}
+function hitObj(S,x,y,dx,dy){const k=K(x,y),o=S.objs[k];if(!o)return;S.hit.push(k);
+  if(o.t==='brazier')return tip(S,x,y,dx,dy);
+  if(o.t==='torch'){if(!o.out){say(S,'The torch goes out.');douse(S,x,y,'out')}else{delete S.objs[k];say(S,'The torch post falls over.')}return}
+  if(--o.hp<=0){delete S.objs[k];o.t==='beam'?collapse(S,x,y):o.t==='gate'?flood(S):o.t==='winch'?chandelier(S):o.t==='bars'?(S.doors[k]='gone',say(S,'The great door bursts open.')):say(S,'The '+ONAME[o.t]+' breaks apart.')}else say(S,'The '+ONAME[o.t]+' cracks.')}
+const slick=(S,x,y)=>!!S.soak[K(x,y)]&&['wood','stone'].includes(mat(x,y));
+// Slow ground counts as two tiles: brush, mud, river or riverbed, wreckage, or a body in the way. Same for everyone.
+const slow=(S,x,y,up)=>S.bodies.some(b=>b.x===x&&b.y===y&&!!b.top===!!up)||!up&&(bush(S,x,y)||MAP[y]?.[x]==='m'||channel(x,y)||!!S.rubble[K(x,y)]||(out(x,y)&&!!S.soak[K(x,y)]));
+function reach(S,u,n,avoid){const o=where(S,u),seen={[o]:0},q=[o],prev={};
+  const go=(k,a,b,l,c)=>{const t=node(a,b,l);if(c>n||seen[t]<=c||(!l&&S.objs[K(a,b)])||at(S,a,b,l)||(gate(a,b)&&u.k!=='you')||(avoid&&S.fire[K(a,b)]))return;seen[t]=c;prev[t]=k;q.push(t)};
+  while(q.length){const k=q.shift(),[x,y,up]=un(k),d=seen[k];if(d>=n)continue;
+    for(const[dx,dy]of D4){const a=x+dx,b=y+dy,l=step(S,x,y,up,a,b);if(l!==null)go(k,a,b,l,d+(slow(S,a,b,l)||shut(S,a,b)?2:1))}
+    if(!up&&LINK[k]){const[a,b]=un(LINK[k]);go(k,a,b,0,d+1)}}
+  reach.prev=prev;return seen}
+// Walking through a shut door opens it
+function walk(S,prev,k){while(k!==undefined){const[x,y]=un(k);if(shut(S,x,y))S.doors[K(x,y)]=true;k=prev[k]}}
+const wade=(S,k)=>{const p=me(S),[x,y,up]=un(k);return pace(S)<2&&slow(S,x,y,up)&&Math.abs(x-p.x)+Math.abs(y-p.y)===1};
+// Hurrying over a hard floor is heard three tiles off. Single steps are silent, and so is soft ground. In uniform, footsteps mean nothing.
+const loud=(S,k)=>{const p=me(S),[x,y,up]=un(k);return!p.garb&&(up||['wood','stone'].includes(mat(x,y)))&&(reach(S,p,2)[k]??0)>1};
+function targets(S,mode){const p=me(S);if(S.over||S.ap<1)return[];
+  if(SPELL[mode])return spellTargets(S,mode);
+  if(mode==='knock')return aloft(S,p)||p.carry?[]:D4.map(([dx,dy])=>[p.x+dx,p.y+dy]).filter(([x,y])=>shut(S,x,y)).map(a=>K(...a));
+  if(mode==='door')return aloft(S,p)?[]:D4.map(([dx,dy])=>[p.x+dx,p.y+dy]).filter(([x,y])=>{const o=S.objs[K(x,y)];return door(x,y)&&S.doors[K(x,y)]!=='gone'&&!at(S,x,y)&&(!o||o.t==='bars'&&p.y<y)}).map(a=>K(...a));
+  if(mode==='carry')return p.carry?[]:[...new Set([...S.bodies.filter(b=>b.x===p.x&&b.y===p.y?!!b.top===aloft(S,p):touch(S,p.x,p.y,aloft(S,p),b.x,b.y,b.top)).map(b=>node(b.x,b.y,b.top)),
+    ...(aloft(S,p)?[]:D4.map(([dx,dy])=>[p.x+dx,p.y+dy]).filter(([x,y])=>WEIGHT[S.objs[K(x,y)]?.t]&&!at(S,x,y)&&step(S,p.x,p.y,0,x,y)===0).map(a=>K(...a)))])];
+  // furniture is set down beside you, bodies at your feet
+  if(mode==='place')return !p.carry||held(S)==='body'||aloft(S,p)?[]:D4.map(([dx,dy])=>[p.x+dx,p.y+dy]).filter(([x,y])=>step(S,p.x,p.y,0,x,y)===0&&!gate(x,y)&&!shut(S,x,y)&&!LINK[K(x,y)]&&!S.objs[K(x,y)]&&!at(S,x,y)&&!stairs(x,y)).map(a=>K(...a));
+  if(mode==='wear')return S.ap<2||p.carry?[]:[...new Set(S.bodies.filter(b=>!b.bare&&b.k!=='lord'&&(b.x===p.x&&b.y===p.y?!!b.top===aloft(S,p):touch(S,p.x,p.y,aloft(S,p),b.x,b.y,b.top))).map(b=>node(b.x,b.y,b.top)))];
+  if(mode==='poison')return!S.vial||p.carry||aloft(S,p)?[]:D4.map(([a,b])=>K(p.x+a,p.y+b)).filter(k=>S.objs[k]?.t==='wine'&&!S.objs[k].dry);
+  if(p.carry&&mode!=='move'&&mode!=='throw')return[];
+  if(mode==='shoot'){if(S.cls==='wizard'||S.ap<2||arrows(S)<1)return[];const ok=(x,y,up)=>{if(far(x,y,p.x,p.y)>S.cfg.bow+.01)return false;const z=arrow(S,p,x,y,up).at(-1);return z&&z[0]===x&&z[1]===y};
+    return[...S.units.filter(u=>u!==p&&!(aloft(S,u)&&beneath(S,p))&&!(aloft(S,p)&&beneath(S,u))).map(u=>pos(S,u)),...Object.keys(S.objs).filter(k=>!S.objs[k].out).map(k=>k.split(',').map(Number)).filter(([x,y])=>!at(S,x,y)&&!(aloft(S,p)&&high(S,x,y)))].filter(a=>ok(...a)).map(a=>node(...a))}
+  if(mode==='throw'){const t=[],it=held(S)||'stone',far0=range(S,it),body=it==='body'||it==='stone';if((!p.carry&&stones(S)<1)||S.ap<effort(it))return t;for(let y=p.y-7;y<=p.y+7;y++)for(let x=p.x-7;x<=p.x+7;x++)if(!wall(x,y)&&!gate(x,y)&&!shut(S,x,y)&&(x!==p.x||y!==p.y)&&far(x,y,p.x,p.y)<=far0+.01&&clear(S,p.x,p.y,x,y,'lob')){if(!(aloft(S,p)&&high(S,x,y)))t.push(K(x,y));if(high(S,x,y)&&!beneath(S,p)&&body&&(weigh(it)<3||aloft(S,p)))t.push(node(x,y,1))}return t}
+  if(mode==='move'){const t=Object.entries(reach(S,p,pace(S)<2&&S.ap>1?2:pace(S))).filter(([k,c])=>c&&(c<=pace(S)||wade(S,k))).map(e=>e[0]),f=p.y+edge(p.x,p.y),b=K(p.x,f); // from a ledge you can also hop off the open edge
+    if(aloft(S,p)&&!t.includes(b)&&!wall(p.x,f)&&!high(S,p.x,f)&&!S.objs[b]&&!at(S,p.x,f))t.push(b);return t}
+  const t=[],A=aloft(S,p);for(const[dx,dy]of D4){const x=p.x+dx,y=p.y+dy,o=S.objs[K(x,y)];
+    for(const l of[0,1])if(at(S,x,y,l)&&touch(S,p.x,p.y,A,x,y,l)&&(mode==='strike'||A===!!l||stairs(x,y)||stairs(p.x,p.y)))t.push(node(x,y,l));
+    if(o&&!A&&!at(S,x,y)&&step(S,p.x,p.y,0,x,y)===0&&(mode==='strike'||o.t==='table'||LOW[o.t]))t.push(K(x,y))}
+  return t}
+function shove(S,x,y,dx,dy,up){const u=at(S,x,y,up),o=u?null:S.objs[K(x,y)];
+  if(o){if(o.t==='brazier')return tip(S,x,y,dx,dy);
+    if(o.t==='torch'){const a=x+dx,b=y+dy,on=!o.out;say(S,on?'The torch topples and the flame catches.':'The dead torch topples over.');douse(S,x,y);if(on)wall(a,b)||gate(a,b)?ignite(S,x,y,true,true):ignite(S,a,b,true,true);return}
+    for(let i=0;i<2;i++){const a=x+dx,b=y+dy,v=at(S,a,b);if(v){hurt(S,v,1,['is hit by the table','are hit by the table']);return}
+      if(wall(a,b)||gate(a,b)||shut(S,a,b)||LINK[K(a,b)]||stairs(a,b)||S.objs[K(a,b)])return;delete S.objs[K(x,y)];S.objs[K(a,b)]=o;x=a;y=b;if(slow(S,a,b))return}
+    return}
+  for(let i=0;i<(slick(S,u.x,u.y)?4:2)&&u.hp>0;i++){const a=u.x+dx,b=u.y+dy,k=K(a,b),L=aloft(S,u),l=step(S,u.x,u.y,L,a,b),v=at(S,a,b,l);
+    u.off=S.turn;
+    if(gate(a,b)||shut(S,a,b))return hurt(S,u,1,['slams into the door','']);
+    if(wall(a,b))return hurt(S,u,1,['slams into the wall','']);
+    if(l===null&&L){const w=at(S,a,b);[u.x,u.y]=open(S,a,b);u.up=0;hurt(S,u,2,['falls from the ledge','']);if(w)hurt(S,w,1,['is knocked flat','are knocked flat']);return}
+    if(l===null)return hurt(S,u,1,['slams into the stairs','']);
+    if(v){hurt(S,u,1,['crashes into a friend','']);hurt(S,v,1,['is knocked hard','']);return}
+    if(!l&&S.objs[k]){if(S.objs[k].t==='brazier'){tip(S,a,b,dx,dy);u.x=a;u.y=b;return hurt(S,u,1,BURN)}
+      hurt(S,u,1,['slams into the '+ONAME[S.objs[k].t],'']);return hitObj(S,a,b,dx,dy)}
+    u.x=a;u.y=b;u.up=l;if(S.fire[k])hurt(S,u,1,BURN);if(slow(S,a,b,l))return}}
+// ---------- magic. cost is [actions, mana, range]
+const SPELL={fireball:[2,3,6],drench:[1,2,5],wave:[1,2,3]}, mana=S=>me(S).mana??S.cfg.mana;
+const blast=(x,y)=>[-1,0,1].flatMap(j=>[-1,0,1].map(i=>[x+i,y+j])).filter(([a,b])=>!wall(a,b)&&!gate(a,b)&&(under(b)===under(y)));
+// A wall or a shut door shelters whoever is behind it
+const spread=(S,x,y)=>blast(x,y).filter(([a,b])=>(a===x&&b===y)||((a===x||b===y)?true:!(wall(a,y)&&wall(x,b))));
+function path(S,dx,dy){const p=me(S),t=[];let x=p.x,y=p.y,l=aloft(S,p);for(let i=0;i<SPELL.wave[2];i++){const a=x+dx,b=y+dy,n=step(S,x,y,l,a,b);if(n===null||gate(a,b)||(S.objs[K(a,b)]?.t==='bars'))break;t.push([a,b,n]);x=a;y=b;l=n}return t}
+function spellTargets(S,m){const p=me(S),[a,c,n]=SPELL[m];if(S.cls!=='wizard'||S.ap<a||mana(S)<c||p.carry)return[];
+  if(m==='wave')return D4.flatMap(([dx,dy])=>path(S,dx,dy)).map(([x,y,l])=>node(x,y,l));
+  const t=[];for(let y=p.y-n;y<=p.y+n;y++)for(let x=p.x-n;x<=p.x+n;x++){if(wall(x,y)||gate(x,y)||(x===p.x&&y===p.y)||far(x,y,p.x,p.y)>n+.01)continue;if(canSee(S,x,y))t.push(K(x,y));if(high(S,x,y)&&canSee(S,x,y,1))t.push(node(x,y,1))}return t}
+// Put out whatever burns here and leave the ground soaked
+function quench(S,x,y){const k=K(x,y),o=S.objs[k];if(wall(x,y))return;if(S.fire[k]){delete S.fire[k];S.steam[k]=3}if(o&&LOW[o.t]&&!o.out){if(o.t==='torch')douse(S,x,y,'out');else{douse(S,x,y,'out');S.steam[k]=2}say(S,'The '+o.t+' hisses out.')}
+  for(const u of[at(S,x,y),overhead(S,x,y)])if(u&&(u.torch||u.carry?.t==='torch'&&!u.carry.out)){if(u.torch)u.torch=false;else u.carry.out=true;tell(S,u,u.k==='you'?'Your torch goes out.':'His torch goes out.')}
+  if(!wet(S,x,y))S.soak[k]=7}
+// Push something loose along the floor until it meets an obstacle. It can go over the edge of a ledge.
+function slide(S,o,dx,dy,n){let l=o.top?1:0;for(let i=0;i<n;i++){const a=o.x+dx,b=o.y+dy;let t=step(S,o.x,o.y,l,a,b);if(wall(a,b)||gate(a,b)||shut(S,a,b))break;if(t===null){if(!l)break;t=0}if(!t&&S.objs[K(a,b)])break;o.x=a;o.y=b;l=t}o.top=!!l}
+const awe=(S,x,y)=>{for(const u of S.units)if(u.k!=='you'&&u.hp>0&&(sees(S,{...u,st:'alert'},x,y)||far(u.x,u.y,x,y)<1.6))react(S,u,'magic')};
+const caught=(S,u)=>{const w=[];let c=.85;if(u.st!=='alert'){c+=.1;w.push('he is not looking for it')}if(u.off){c+=.1;w.push('he is off balance')}if(u.k==='lord'){c-=.15;w.push('the warlord is light on his feet')}if(slow(S,u.x,u.y,aloft(S,u))){c+=.05;w.push('he has poor footing')}return fix(c,w)};
+function cast(S,m,x,y,up){const p=me(S),[a,c]=SPELL[m];S.ap-=a-1;p.mana=mana(S)-c;
+  if(m==='fireball'){const zone=spread(S,x,y),lv=!!up;say(S,'A ball of fire bursts'+(door(x,y)?' against the door.':'.'));S.ring=[{c:'#ff7b2e',k:zone.map(([a,b])=>K(a,b))}];
+    const who=S.units.filter(u=>aloft(S,u)===lv&&zone.some(([a,b])=>a===u.x&&b===u.y));
+    noise(S,x,y,9);
+    for(const u of who){if(u===p)hurt(S,u,2,['','are caught in your own fire']);else if(chance(S,caught(S,u),'fireball '+u.id))hurt(S,u,2,['is caught in the blast',''],[x,y]);else{tell(S,u,NAME[u.k]+' throws himself clear of the blast.');if(u.st==='calm'){u.st='search';u.goal=[x,y];u.lost=0;u.hold=0}}if(S.over)return}
+    for(const[a,b]of zone){const k=K(a,b);if(wet(S,a,b)||S.soak[k]){S.steam[k]=4;delete S.soak[k];continue}if(S.objs[k]){if(LOW[S.objs[k].t])S.objs[k].out=false;else hitObj(S,a,b,0,0)}ignite(S,a,b,false)}
+    if(zone.some(([a,b])=>S.steam[K(a,b)]))say(S,'Steam boils up where it meets the water.');awe(S,x,y);return}
+  if(m==='drench'){say(S,'Water crashes down out of nowhere.');S.ring=[{c:'#4fb3e8',k:spread(S,x,y).map(([a,b])=>K(a,b))}];for(const[a,b]of spread(S,x,y))quench(S,a,b);noise(S,x,y,S.cfg.hear);awe(S,x,y);return}
+  const dx=Math.sign(x-p.x),dy=Math.sign(y-p.y),line0=path(S,dx,dy);say(S,'A wave rolls away from you.');S.ring=[{c:'#4fb3e8',k:line0.map(([a,b])=>K(a,b))}];
+  for(const[a,b]of line0)if(shut(S,a,b)){S.doors[K(a,b)]=true;say(S,'The water slams the door open.')}
+  const loose=[...S.bodies.filter(o=>line0.some(([a,b,l])=>a===o.x&&b===o.y&&!!l===!!o.top))],rocks=S.stones.filter(([x,y,l])=>line0.some(([a,b,m])=>a===x&&b===y&&!!m===!!l));
+  for(const[a,b]of line0)quench(S,a,b);
+  for(const[a,b,l]of[...line0].reverse()){const u=at(S,a,b,l),o=!l&&!u&&S.objs[K(a,b)];if(u){if(chance(S,caught(S,u),'wave '+u.id)){const was=u.st;shove(S,a,b,dx,dy,l);if(u.hp>0&&was!=='alert'&&u.st!=='alert'){u.hold=0;u.st='search';u.goal=pos(S,p);u.lost=0;u.face=[-dx,-dy]}}else tell(S,u,NAME[u.k]+' keeps his feet.')}else if(o&&o.t==='table')shove(S,a,b,dx,dy,l);if(S.over)return}
+  for(const o of loose){slide(S,o,dx,dy,3);o.found=0}for(const q of rocks){const o={x:q[0],y:q[1],top:q[2]};slide(S,o,dx,dy,3);q.length=0;q.push(...(o.top?[o.x,o.y,1]:[o.x,o.y]))}
+  noise(S,p.x,p.y,S.cfg.hear);awe(S,...line0[0])}
+function raise(S){if(S.over||S.ap<1||S.parry||me(S).carry)return false;S.hit=[];S.ap--;S.parry=1;say(S,'You raise your guard.');return true}
+function act(S,mode,k){const ok=act1(S,mode,k);if(ok)remember(S);return ok}
+function act1(S,mode,k){if(!targets(S,mode).includes(k))return false;const p=me(S),[x,y,up]=un(k);S.hit=[];S.ap--;S.blatant=SPELL[mode]||['strike','shove','shoot','wear','poison'].includes(mode)||mode==='throw'&&p.carry?1:0;
+  if(mode==='wear'){const b=S.bodies.find(b=>!b.bare&&b.k!=='lord'&&b.x===x&&b.y===y&&!!b.top===!!up);S.ap--;b.bare=1;b.found=0;p.garb={id:b.id,k:b.k};for(const u of S.units)u.doubt=0;say(S,'You put on his uniform. It has the badge of the '+POST(b.id)+' men on it.');check(S);return true}
+  if(mode==='poison'){S.vial=0;S.objs[k].bad=1;say(S,'You empty your vial into the warlord\'s jug.');check(S);return true}
+  if(SPELL[mode]){cast(S,mode,x,y,up);check(S);return true}
+  if(mode==='knock'){S.ring=[ripple(S,hearing(S,x,y,9),'#35c4b5')];say(S,'You knock on the door.');knock(S,x,y);check(S);return true}
+  if(mode==='door'){const o=S.objs[k];if(o){delete S.objs[k];S.doors[k]=true;say(S,'You lift the bar and open the great door.')}else{S.doors[k]=!S.doors[k];say(S,S.doors[k]?'You ease the door open.':'You pull the door shut.')}check(S);return true}
+  if(mode==='move'){const clack=loud(S,k);S.moved+=Math.max(1,Math.abs(x-p.x)+Math.abs(y-p.y)>9?1:Math.abs(x-p.x)+Math.abs(y-p.y));if(wade(S,k))S.ap--;if(!up&&k!==K(p.x,p.y+edge(p.x,p.y))||!aloft(S,p)){reach(S,p,2);walk(S,reach.prev,k)}const hop=aloft(S,p)&&!up&&x===p.x&&y===p.y+edge(p.x,p.y);p.x=x;p.y=y;p.up=up;if(hop){say(S,'You hop down. The landing is loud.');noise(S,x,y,S.cfg.hear)}else if(clack){S.ring=[ripple(S,hearing(S,x,y,3),'#fbeedd')];noise(S,x,y,3)}if(gate(x,y)){S.over=S.killed?'won':'out';return true}const got=S.stones.filter(([a,b,l])=>a===x&&b===y&&!!l===!!up).length;if(got){p.stones=stones(S)+got;S.stones=S.stones.filter(([a,b,l])=>a!==x||b!==y||!!l!==!!up);say(S,'You pick up '+(got>1?got+' stones.':'a stone.'))}loot(S);if(S.fire[K(x,y)])hurt(S,p,1,BURN);check(S);return true}
+  if(mode==='shoot'){shoot(S,x,y,up);loot(S);check(S);return true}
+  if(mode==='throw'){p.carry?hurl(S,x,y,up):toss(S,x,y,up);check(S);return true}
+  if(mode==='place'){const c=p.carry;delete p.carry;S.objs[K(x,y)]=c;say(S,'You set the '+c.t+' down.');check(S);return true}
+  if(mode==='carry'&&!up&&WEIGHT[S.objs[k]?.t]&&!S.bodies.some(b=>b.x===x&&b.y===y&&!b.top)){p.carry=S.objs[k];delete S.objs[k];say(S,p.carry.t==='torch'?'You take the torch.'+(p.carry.out?'':' It lights you up.'):'You heave the table onto your shoulders.');check(S);return true}
+  if(mode==='carry'){const b=S.bodies.find(b=>b.x===x&&b.y===y&&!!b.top===!!up);S.bodies=S.bodies.filter(c=>c!==b);p.carry=b;say(S,'You lift the body. You can only go one tile at a time.');return true}
+  const dx=x-p.x,dy=y-p.y;const u=up?overhead(S,x,y):at(S,x,y),quiet=mode==='strike'&&(u?u.st!=='alert':S.objs[k].t==='torch');
+  if(u&&!chance(S,odds(S,mode,u),mode+' '+u.id)){const was=u.st;S.hit=[];say(S,mode==='shove'?NAME[u.k]+' holds his ground.':was!=='alert'?'He turns at the last moment, and your blade misses.':side(S,u)==='front'?NAME[u.k]+' parries.':NAME[u.k]+' slips aside.');if(was!=='alert')wake(S,u);noise(S,x,y,S.cfg.hear);check(S);return true}
+  if(mode==='shove')shove(S,x,y,dx,dy,up);
+  else if(u)hurt(S,u,S.cls==='wizard'?1:quiet?3:side(S,u)==='front'?1:2,[S.cls==='wizard'?'is cracked with your staff':quiet?'never sees it coming':'is cut','']);else hitObj(S,x,y,dx,dy);
+  if(!quiet)noise(S,x,y,S.cfg.hear);loot(S);check(S);return true}
+function arrow(S,u,tx,ty,up){const dx=tx-u.x,dy=ty-u.y,d=Math.max(Math.abs(dx),Math.abs(dy))||1,t=[],A=aloft(S,u),flat=A&&up;
+  for(let i=1;i<16;i++){const x=Math.round(u.x+dx*i/d),y=Math.round(u.y+dy*i/d),end=x===tx&&y===ty;if(wall(x,y)||shut(S,x,y))break;t.push(flat||(up&&end)?[x,y,1]:[x,y]);
+    if(up&&end||flat&&at(S,x,y,1))break;if(flat||A&&high(S,x,y))continue;const o=S.objs[K(x,y)];if(at(S,x,y)||(o&&!(o.t==='beam'&&(up||A))))break}return t}
+// What a guard is up to, as anyone watching could tell
+function intent(S,u){const o=u.atk?.obj;
+  if(o)return['hack','Hacking at '+(S.objs[K(...o)]?'the '+ONAME[S.objs[K(...o)].t]:'whatever is in his way')];if(u.atk)return u.k==='archer'?['shoot','Bow drawn, arrow pointed at you']:['attack','Sword raised, closing on you'];
+  if(u.flee)return['flee',u.st==='alert'?'Backing away from you, looking for a way out':'Running, calling out names'];if(u.cry)return['shout','Drawing breath to shout'];
+  if(u.st==='alert')return u.lost?['hunt','Moving fast, checking every corner']:u.k==='archer'?['hunt',(u.arrows??QUIVER)>0?'Arrow on the string, shifting for an angle':'Empty quiver, eyes fixed on you']:['hunt','Running at you'];
+  if(u.st==='search')return u.job==='fire'?['hack','Running at the fire, beating at it']:u.job==='door'?['look','Walking to the door']:u.job==='light'?['look','Walking toward the dead light']:u.lost<0?['look','Standing over a body, turning this way and that']:u.hold||u.k==='archer'?['look','Standing still, staring at one spot']:['look','Walking slowly, eyes on one spot'];
+  if(u.doubt)return['look',u.doubt>1?'Frowning, trying to place your face':'Looking you up and down'];if(u.talk)return['talk','Deep in talk with the man beside him'];if(u.poison)return['','Holding his throat, coughing'];if(u.news&&u.st==='calm')return['flee','Hurrying off with bad news'];
+  return['',u.wary>1?'Hand on his sword, checking every shadow':u.mood==='uneasy'?'Walking his rounds, checking over his shoulder':'Walking his rounds']}
+const DIRS=(dx,dy)=>Math.abs(dx)>Math.abs(dy)?dx>0?'on your right':'on your left':dy>0?'below you':'above you',who0=(S,e)=>{const p=me(S);return(e.k==='lord'?'the warlord':e.k==='archer'?'an archer':'the swordsman')+' '+DIRS(e.x-p.x,e.y-p.y)};
+// Guards act on intent. A swordsman will follow you up to two tiles to land his blow.
+function swing(S,e){const p=me(S),o=e.atk.obj;if(o){if(S.objs[K(...o)])hitObj(S,o[0],o[1],Math.sign(o[0]-e.x),Math.sign(o[1]-e.y));return}
+  const A=aloft(S,p);if(!sees(S,{...e,st:'alert'},p.x,p.y,A))return tell(S,e,NAME[e.k]+' stops and looks around.');
+  if(e.k==='archer'){const z=arrow(S,e,p.x,p.y,A).at(-1);e.face=[p.x-e.x,p.y-e.y];if(!z||z[0]!==p.x||z[1]!==p.y)return tell(S,e,'The archer tracks you, but does not loose.');
+    e.arrows=(e.arrows??QUIVER)-1;if(chance(S,menace(S,e),'archer '+e.id))hurt(S,p,1,['','are hit by an arrow from '+who0(S,e)]);else say(S,'An arrow from '+who0(S,e)+' misses you.');if(!e.arrows)tell(S,e,'The archer reaches for another arrow, but his quiver is empty.');return}
+  if(!touch(S,e.x,e.y,aloft(S,e),p.x,p.y,A)){const t=reach(S,e,2,true),prev=reach.prev,k=Object.keys(t).filter(k=>{const[x,y,l]=un(k);return touch(S,x,y,l,p.x,p.y,A)}).sort((a,b)=>t[a]-t[b])[0];
+    if(!k){e.face=[p.x-e.x,p.y-e.y];return tell(S,e,NAME[e.k]+' swings short of you.')}walk(S,prev,k);[e.x,e.y,e.up]=un(k)}
+  const dx=p.x-e.x,dy=p.y-e.y;e.face=[dx,dy];
+  if(chance(S,menace(S,e),'attack '+e.id)){S.parry=0;return hurt(S,p,2,['','are cut by '+who0(S,e)])}
+  if(S.parry){S.parry=0;e.off=S.turn+1;say(S,'You turn aside the blade of '+who0(S,e)+', and he stumbles.')}else say(S,'You dodge '+who0(S,e)+'.');
+  const f=at(S,p.x+dx,p.y+dy,A);if(f&&f.k!=='you')hurt(S,f,1,["is caught by his friend's blade",''],pos(S,f))}
+// A frightened man runs for the nearest friend and tells him everything
+function flee(S,u,g){const friends=S.units.filter(v=>v!==u&&v.k!=='you'&&v.mood!=='afraid'&&v.k!=='archer'),bare={...S,units:[]},to=reach(bare,u,60);
+  const f=friends.filter(v=>where(S,v)in to).sort((a,b)=>to[where(S,a)]-to[where(S,b)])[0];
+  const warn=()=>{if(f.st!=='alert'){f.hold=0;f.st=u.st==='alert'?'alert':'search';f.goal=[...u.goal];f.lost=0}u.mood='uneasy';u.moodT=0;u.flee=0;tell(S,u,NAME[u.k]+' gasps out a warning to a friend.','You hear urgent voices.')};
+  if(f&&to[where(S,f)]<=2){warn();return false}
+  const want=f?reach(bare,f,60):{},away=reach(bare,{...g,k:'sword'},14),opts=reach(S,u,3,true),trail=reach.prev;let best=null;
+  for(const k in opts){const v=(want[k]??40)*2-Math.min(away[k]??14,14)*(f?1:3);if(!best||v<best.v)best={v,k}}
+  const ox=u.x,oy=u.y;walk(S,trail,best.k);[u.x,u.y,u.up]=un(best.k);if(u.x!==ox||u.y!==oy)u.face=[u.x-ox,u.y-oy];u.flee=1;if(f&&(want[best.k]??9)<=2)warn();return true}
+// Every guard alive anywhere. Nobody is ever added to this number.
+const roster=S=>S.units.length-1;
+const perch=(S,u,x,y)=>aloft(S,u)?high(S,x,y)&&!overhead(S,x,y):!at(S,x,y)&&(!wall(x,y)&&!high(S,x,y)&&!shut(S,x,y)&&!S.objs[K(x,y)]);
+// Where he is going next. His rounds vary: now and then he lingers or skips a stop.
+function patrol(S,u){const luck=hash([S.seed,S.turn,'beat',u.id]);let aimAt=null;
+  if(u.id===30||u.id===31){const L=S.units.find(v=>v.id===30),t=(L?.wary||u.wary||0)>1?0:phase(S);if(u.part!==t){u.part=t;u.i=3;u.route=ROUTINE[t][u.id-30]}}
+  // Men who know there is a killer about keep together
+  // Whoever found the murder goes to warn another post. Stop him on the way and nobody hears of it.
+  const news=u.news&&S.units.filter(v=>v.k==='sword'&&v.st==='calm'&&!(v.wary>1)&&POST(v.id)!==POST(u.id)&&!aloft(S,v)&&under(v.y)===under(u.y)).sort((a,b)=>far(a.x,a.y,u.x,u.y)-far(b.x,b.y,u.x,u.y))[0];if(news)aimAt=[news.x,news.y,[0,1]];else if(u.news)u.news=0;
+  const mate=!news&&u.wary>1&&u.k==='sword'&&u.id!==31&&S.units.find(v=>v.k==='sword'&&v.id<u.id&&v.st==='calm'&&POST(v.id)===POST(u.id)&&!aloft(S,v));
+  if(mate){if(far(mate.x,mate.y,u.x,u.y)<2.1){u.face=[-mate.face[0],-mate.face[1]];return brand(S,u)}aimAt=[mate.x,mate.y,mate.face]}
+  let i=(u.i+1)%u.route.length;if(!aimAt&&u.k==='sword'&&u.id!==31){const here=u.x===u.route[u.i][0]&&u.y===u.route[u.i][1];if(here&&luck<.2){u.face=[-u.face[1],u.face[0]];return brand(S,u)}if(here&&luck>.85)i=(i+1)%u.route.length}
+  const[x,y,f]=aimAt||u.route[i],was=where(S,u);
+  if(was!==node(x,y,u.k==='archer'&&aloft(S,u))){if(u.k==='archer'){const a=u.x+Math.sign(x-u.x);if(perch(S,u,a,u.y)&&!S.fire[K(a,u.y)])u.x=a}
+    else{const boss=u.id===30||u.id===31,way=boss?{...S,units:S.units.filter(v=>v.k==='you'||v.st!=='calm'||v.id===30)}:S; // men step aside for the warlord
+      const from=reach({...S,units:[]},{x,y,k:'sword'},99);let b=null;for(const[k,n]of Object.entries(reach(way,u,3,true))){const s=(from[k]??99)*10+n;if(!b||s<b.s)b={s,k}}
+      const trail=reach.prev;const inWay=boss&&S.units.find(v=>v!==u&&where(S,v)===b.k);walk(S,trail,b.k);[u.x,u.y,u.up]=un(b.k);if(inWay)[inWay.x,inWay.y]=open(S,u.x,u.y);
+      for(let k=b.k;k!==undefined;k=trail[k]){const[a,c]=un(k);if(door(a,c)&&S.doors[k]===true&&!S.units.some(v=>v.x===a&&v.y===c)&&!S.objs[k]&&!S.bodies.some(q=>q.x===a&&q.y===c))S.doors[k]=false}}}
+  const there=u.x===x&&u.y===y&&(u.k==='archer'||!aloft(S,u));if(!aimAt&&(there||where(S,u)===was))u.i=i;u.face=there?f:[x-u.x||f[0],y-u.y];brand(S,u);
+  if(there&&u.k==='lord')for(const[a,c]of D4){const o=S.objs[K(x+a,y+c)];if(o?.t==='wine'&&!o.dry){tell(S,u,'The warlord pours himself a cup of wine and drinks it.');if(o.bad){u.poison=3;o.bad=0;o.dry=1}}}}
+// A worried man takes a brand from any flame he passes
+function brand(S,u){if(!(u.wary>1)||u.torch||u.k!=='sword'||aloft(S,u))return;if(Object.entries(S.objs).some(([k,o])=>{const[x,y]=un(k);return LOW[o.t]&&!o.out&&far(x,y,u.x,u.y)<1.6&&step(S,u.x,u.y,0,x,y)===0})){u.torch=true;tell(S,u,NAME[u.k]+' takes a burning brand to carry with him.')}}
+// Calm men who meet stop to talk, and what one knows the other then knows. Listen, and so do you.
+const HAUNT={guardhouse:'in the guardhouse',sluice:'down by the river',yard:'out in the yard',hall:'in the great hall'};
+function gossip(S,u,v){const L=[],t=(phase(S)+1)%4,lord=S.units.find(w=>w.k==='lord'),gone=[1,2,3,4,11,12,13,14,21,22,24,31,32].find(id=>POST(id)===POST(u.id)&&!S.units.some(w=>w.id===id));
+  if(u.wise!==undefined)L.push(['wise','"One of them is wearing our colors. Look at faces."']);
+  if(u.wary>1)L.push(['wary','"Nobody walks alone tonight. Stay where I can see you."']);
+  if(gone!==undefined)L.push(['gone'+gone,'"He should have been back by now. I do not like it."']);
+  if(lord&&!(lord.wary>1))L.push(['next'+t,['"He will be back in the hall by nightfall, same as always."','"He inspects the guardhouse at dawn. Get your boots clean."','"Once the sun is up he walks down to the road gate himself."','"He goes back to the hall at dusk, for his wine."'][t]]);
+  const o=S.units.filter(w=>w!==u&&w!==v&&w.k==='sword');if(o.length){const w=o[Math.floor(hash([S.seed,S.turn,'about',u.id])*o.length)];L.push(['man'+w.id,{brave:'"There is one '+HAUNT[POST(w.id)]+' who would fight a bear."',nervous:'"There is one '+HAUNT[POST(w.id)]+' who screams at his own shadow."',lazy:'"There is one '+HAUNT[POST(w.id)]+' who would not get up for an earthquake."',loyal:'"There is one '+HAUNT[POST(w.id)]+' who never leaves a man behind."'}[w.temper]])}
+  if(S.objs['14,1']&&lord)L.push(['wine','"Nobody else touches the wine in the hall. That jug is his."']);
+  if(S.hung)L.push(['chain','"That winch in the hall is rusted through. I would not stand under the chandelier."']);
+  if(S.objs['12,8'])L.push(['bar','"The great door stays barred. If somebody knocks, we go and look."']);
+  if(S.objs['1,26'])L.push(['river','"One good knock and that sluice gate would let the whole river in."']);L.push(['cold','"Cold tonight." "It is always cold."']);
+  return L.sort((a,b)=>(S.told[a[0]]||0)-(S.told[b[0]]||0))[0]}
+function chatter(S){const free=S.units.filter(u=>u.k==='sword'&&u.st==='calm'&&!u.cry&&!u.talk&&(u.news||S.turn-(u.chat??-9)>7||S.units.some(w=>w.news&&w.st==='calm'&&far(w.x,w.y,u.x,u.y)<2.3)));
+  for(const u of free)if(!u.talk){const v=free.find(v=>v!==u&&!v.talk&&aloft(S,u)===aloft(S,v)&&far(u.x,u.y,v.x,v.y)<2.3&&clear(S,u.x,u.y,v.x,v.y));if(!v||!(u.news||v.news)&&hash([S.seed,S.turn,'talk',u.id])>.6)continue;
+    for(const[a,b]of[[u,v],[v,u]]){a.talk=2;a.chat=S.turn;a.face=[b.x-a.x,b.y-a.y]}
+    const who=(u.wary||0)>=(v.wary||0)?u:v,g=gossip(S,who,who===u?v:u);S.told[g[0]]=(S.told[g[0]]||0)+1;
+    const w=Math.max(u.wary||0,v.wary||0,g[0].startsWith('gone')?1:0);u.wary=v.wary=w;u.news=v.news=0;const x=u.wise??v.wise,ears=hearing(S,u.x,u.y,4);for(const z of S.units)if(z.k!=='you'&&K(z.x,z.y)in ears){z.wary=Math.max(z.wary||0,w);if(x!==undefined)z.wise=x}
+    const p=me(S),near=K(u.x,u.y)in hearing(S,p.x,p.y,7);say(S,near?'You overhear: '+g[1]:known(S,u)?'Two guards stop to talk, too far off to hear.':'\u0001'+POST(u.id)+' talk: '+g[1])}}
+function plan(S,walkNow){const p=me(S);
+  for(const u of S.units){if(u===p)continue;u.atk=null;u.flee=0;if(u.off<S.turn)u.off=0;
+    if(walkNow&&u.mood&&++u.moodT>(u.mood==='afraid'?6:4)&&(u.st==='calm'||u.mood==='afraid')){u.mood=u.mood==='uneasy'?'':'uneasy';u.moodT=0}
+    const saw=u.st==='alert'&&sees(S,u,p.x,p.y,aloft(S,p));
+    if(saw){u.goal=pos(S,p);u.lost=0}else if(u.st==='search'&&!u.hold&&u.k!=='archer'&&u.mood!=='afraid'&&walkNow&&(u.x!==u.goal[0]||u.y!==u.goal[1])&&(u.trek=(u.trek||0)+1)<8);
+    else if(u.st!=='calm'&&walkNow&&(u.trek=0,++u.lost>patience(u))){u.st='calm';u.cry=0;u.job=0;tell(S,u,NAME[u.k]+' lowers his weapon and turns back.')}
+    if(u.st==='calm'){if(walkNow){if(u.talk>1)u.talk--;else if(!u.doubt){u.talk=0;patrol(S,u)}}continue}u.talk=0;
+    if(u.st==='alert')u.job=0;
+    if(u.job==='fire'){const f=Object.keys(S.fire).map(un).filter(([x,y])=>sees(S,{...u,st:'alert'},x,y)||far(u.x,u.y,x,y)<1.6).sort((a,b)=>far(u.x,u.y,...a)-far(u.x,u.y,...b))[0];if(f){u.goal=[f[0],f[1]];u.lost=0;u.trek=0}else u.job=0}
+    const g={x:u.goal[0],y:u.goal[1],up:u.goal[2]?1:0};
+    if(walkNow&&u.mood==='afraid'&&u.k==='sword'&&flee(S,u,g)){if(u.st==='alert'&&touch(S,u.x,u.y,aloft(S,u),p.x,p.y,aloft(S,p)))u.atk={you:1};continue}
+    if((u.k==='archer'||(u.hold&&u.st==='search'))&&!saw){if(u.x!==g.x||u.y!==g.y)u.face=[g.x-u.x,g.y-u.y];continue}
+    if(u.k==='archer'){const opts=[[u.x,u.y],...(walkNow?[[u.x-1,u.y],[u.x+1,u.y]]:[])].filter(([x,y],i)=>!i||perch(S,u,x,y));
+      const good=opts.filter(([x,y])=>{const t=arrow(S,{...u,x,y},p.x,p.y,aloft(S,p)).at(-1);return t&&t[0]===p.x&&t[1]===p.y});
+      const safe=good.find(([x,y])=>!S.fire[K(x,y)]);
+      const c=safe||(S.fire[K(u.x,u.y)]&&opts.find(([x,y])=>!S.fire[K(x,y)]))||good[0];
+      if(c){u.x=c[0];u.y=c[1]}if(good.includes(c)&&(u.arrows??QUIVER)>0)u.atk={you:1};u.face=[p.x-u.x,p.y-u.y];continue}
+    const from=reach({...S,units:[]},{...g,k:'sword'},99),r=walkNow?reach(S,u,3,true):{[where(S,u)]:0},trail=reach.prev;
+    let best=null;
+    for(const[k,n]of Object.entries(r)){const[x,y,l]=un(k),md=Math.abs(x-g.x)+Math.abs(y-g.y),can=saw&&touch(S,x,y,l,g.x,g.y,g.up);
+      let s=(can?1:from[k]??50+md)*10+n+(S.fire[K(x,y)]?30:0)+(wet(S,x,y)?25:0);
+      if(!best||s<best.s)best={s,x,y,l,can,f:from[k]}}
+    const ox=u.x,oy=u.y;if(walkNow)walk(S,trail,node(best.x,best.y,best.l));u.x=best.x;u.y=best.y;u.up=best.l;const dx=g.x-u.x,dy=g.y-u.y;
+    if(dx||dy)u.face=[dx,dy];else if(u.x!==ox||u.y!==oy)u.face=[u.x-ox,u.y-oy];else u.face=[-u.face[1],u.face[0]]; // he arrives first, and looks about next turn
+    if(walkNow&&u.job&&!u.up)for(const[i,j]of D4){const k=K(u.x+i,u.y+j),o=S.objs[k];
+      if(u.job==='door'&&k===u.door){const bar=o?.t==='bars';u.face=[i,j];u.job=0;if(o&&!bar||bar&&j<0)break;if(bar)delete S.objs[k];if(shut(S,u.x+i,u.y+j))S.doors[k]=true;u.goal=u.out;u.lost=0;u.trek=0;tell(S,u,NAME[u.k]+(bar?' lifts the bar and opens the door.':' opens the door.'),bar?'You hear a heavy bar being lifted.':'You hear a door open.');break}
+      if(u.job==='fire'&&S.fire[k]){delete S.fire[k];u.face=[i,j];tell(S,u,NAME[u.k]+' beats out the flames.');break}
+      if(u.job==='light'&&o&&LOW[o.t]&&o.out&&!S.soak[k]){o.out=false;u.job=0;u.face=[i,j];tell(S,u,NAME[u.k]+' lights the '+o.t+' again.');break}}
+    if(best.can||saw&&Object.keys(reach(S,u,2,true)).some(k=>{const[x,y,l]=un(k);return touch(S,x,y,l,p.x,p.y,aloft(S,p))}))u.atk={you:1};
+    else if(best.f===undefined&&!best.l){const d=Math.abs(dx)>Math.abs(dy)?[Math.sign(dx),0]:[0,Math.sign(dy)];if(S.objs[K(u.x+d[0],u.y+d[1])]&&!wall(u.x+d[0],u.y+d[1]))u.atk={obj:[u.x+d[0],u.y+d[1]]}}}
+  if(walkNow){chatter(S);doubt(S)}check(S)}
+function endTurn(S,rnd=Math.random){const frames=[],snap=()=>{frames.push(clone(S));S.hit=[];S.ring=[]};S.hit=[];S.ap=0;S.blatant=0;
+  for(const e of S.units.filter(u=>u.atk)){if(S.over)break;if(e.hp<=0||!e.atk)continue;
+    swing(S,e);e.atk=null;snap()}
+  for(const c of S.units.filter(u=>u.cry)){c.cry=0;if(S.over||!S.cfg.shout)continue;const body=c.st==='search',d=hearing(S,c.x,c.y,S.cfg.shout+(c.temper==='loyal'?3:c.temper==='nervous'?2:0)),h=S.units.filter(u=>u.k!=='you'&&(body?u.st==='calm':u.st!=='alert')&&K(u.x,u.y)in d),near=h.filter(u=>known(S,u)).length;
+    if(known(S,c)||K(me(S).x,me(S).y)in d)S.ring=[ripple(S,d,'#ff4d5e')];tell(S,c,NAME[c.k]+' shouts.'+(near?' '+near+(near>1?' guards you can see turn':' guard you can see turns')+(body?' to look.':' on you.'):''),'You hear a shout.');
+    for(const u of h){u.talk=0;u.wary=Math.max(u.wary||0,c.wary||0);if(c.wise!==undefined)u.wise=c.wise;u.hold=0;u.st=body?'search':'alert';u.goal=[...c.goal];u.lost=body?-3:0}snap()}
+  const F=Object.keys(S.fire);
+  if(!S.over&&F.length){for(const k of F){const[x,y]=k.split(',').map(Number),both=[at(S,x,y),overhead(S,x,y)];for(const u of both)if(u)hurt(S,u,1,BURN);if(LOW[S.objs[k]?.t])S.objs[k].out=false;else if(S.objs[k]&&S.objs[k].t!=='brazier')hitObj(S,x,y,0,0);
+      for(const[dx,dy]of D4){const a=x+dx,b=y+dy,n=K(a,b),o=S.objs[n];if(S.fire[n]||wall(a,b))continue;if((o&&!LOW[o.t])||shut(S,a,b)||bush(S,a,b)||(!o&&!S.char[n]&&rnd()<(BURN_FOR[mat(a,b)]?.[1]||0)))ignite(S,a,b,false)}
+      for(const b of[...S.bodies])if(b.x===x&&b.y===y&&(b.burnt=(b.burnt||0)+1)>1){S.bodies=S.bodies.filter(c=>c!==b);if(canSee(S,x,y,b.top))say(S,'The fire leaves nothing of the body.')}
+      if(--S.fire[k]<=0){delete S.fire[k];if(['wood','cloth'].includes(mat(x,y)))S.char[k]=1}}snap()}
+  for(const u of S.units.filter(u=>u.poison>0)){if(S.over)break;u.poison--;hurt(S,u,2,['clutches his throat and gags',''],[u.x,u.y]);snap()}
+  for(const o of[S.soak,S.steam])for(const k in o)if(--o[k]<=0)delete o[k];
+  if(!S.over&&S.flow&&S.units.some(u=>channel(u.x,u.y))){carry(S,2);say(S,'The current pulls everything in the channel along.');snap()}
+  if(!S.over){S.turn++;S.ap=3;S.moved=0;S.parry=0;if(S.cls==='wizard')me(S).mana=Math.min(S.cfg.mana,mana(S)+1);S.tries={};
+    if(phase(S)!==phase({...S,turn:S.turn-1}))say(S,['Night falls. The dark is yours again.','Dawn breaks. The shadows are thinning.','The sun is up. There is nowhere dark left outside.','Dusk settles and the shadows creep back.'][phase(S)]);
+    const before=Object.fromEntries(S.units.map(u=>[u.id,where(S,u)]));
+    plan(S,true);remember(S,before);snap()}
+  if(S.over)remember(S);if(!frames.length)snap();return frames}
+/*END*/
+</script>
+<script>{
+const $=i=>document.getElementById(i),T=100;
+let cfg={...CFG},S=fresh(cfg,undefined,'rogue'),undo=[],sel=null,soon=new Set(),view={x:0,y:0},busy=false,told=0;plan(S,false);
+const person=(u)=>{if(u.garb&&!u.worn)return person({...u,worn:1,k:u.garb.k,mood:''}).replace(/<rect x="[^"]*" y="91"[^>]*>/g,'')+`<path d="M30 52q20 14 40 0v11q-20 14-40 0z" fill="#35c4b5" stroke="#0b6b63" stroke-width="3"/>`+Array.from({length:u.max||6},(_,i)=>`<rect x="${50-(u.max||6)*6.5+i*13+1}" y="91" width="11" height="7" rx="2" fill="${i<u.hp?'#35c4b5':'#2a121e'}" stroke="#2a121e" stroke-width="1.5"/>`).join('');const c={lord:['#2d2433','#f2b632','#17101c'],you:['#1c8d83','#35c4b5','#0f5d57'],sword:['#8c2b3c','#b9445a','#5d1625'],archer:['#6a4a8c','#8d6ab3','#432a60']}[u.k];
+ const gear=u.wiz?'':u.k==='archer'?'<path d="M76 26q22 26 0 52M76 26v52" fill="none" stroke="#3a2117" stroke-width="5"/>':`<path d="M76 66V18l5-9 5 9v48z" fill="#e9edf0"/><path d="M81 9l5 9v48h-5z" fill="#a9b4bd"/><path d="M70 66h22" stroke="#3a2117" stroke-width="6"/>`;
+ const top=u.wiz?`<path d="M20 92V30" stroke="#8f5735" stroke-width="6" stroke-linecap="round"/><circle cx="20" cy="22" r="10" fill="#ff9a3d" stroke="#fbeedd" stroke-width="3"/><path d="M24 32q26-12 52 0L58-14q-6-6-12 2z" fill="${c[1]}"/><path d="M18 34q32-14 64 0-32 10-64 0" fill="${c[2]}"/><path d="M36 12l26 2-2-7-21-3z" fill="#f2b632"/>`:u.k==='you'?`<path d="M22 34q-20 24 4 50M22 34l4 50" fill="none" stroke="#d9a066" stroke-width="5"/><path d="M30 40q0-30 20-30t20 30q-20 12-40 0" fill="${c[1]}"/>`:u.k==='lord'?'<path d="M32 30V8l9 9 9-13 9 13 9-9v22z" fill="#f2b632"/><path d="M40 44q10 12 20 0v10H40z" fill="#5a3a28"/>':u.k==='sword'?'<path d="M32 32q0-20 18-20t18 20z" fill="#c3ccd2"/><path d="M50 12q18 0 18 20H50z" fill="#8e9aa3"/><path d="M47 28h6v14h-6z" fill="#8e9aa3"/>':`<path d="M30 30L56 8q10 8 14 22z" fill="${c[1]}"/>`;
+ const max=u.k==='you'?u.max||6:u.k==='lord'?5:u.k==='sword'?3:2;let pips='';for(let i=0;i<max;i++)pips+=`<rect x="${50-max*6.5+i*13+1}" y="91" width="11" height="7" rx="2" fill="${i<u.hp?(u.k==='you'?'#35c4b5':'#ff4d5e'):'#2a121e'}" stroke="#2a121e" stroke-width="1.5"/>`;
+ return `<ellipse cx="52" cy="86" rx="34" ry="8" fill="#2a121e" opacity=".4"/><path d="M22 86q0-44 28-44t28 44z" fill="${c[0]}"/><path d="M50 42q28 0 28 44H56q4-24-6-44" fill="${c[2]}"/><circle cx="50" cy="34" r="16" fill="${SKIN[u.mood]||'#f0c19b'}"/>${u.mood==='afraid'?'<circle cx="44" cy="36" r="4.5" fill="#fff"/><circle cx="57" cy="36" r="4.5" fill="#fff"/><ellipse cx="50" cy="46" rx="3.5" ry="3" fill="#2a121e"/>':u.mood==='angry'?'<path d="M39 31l9 4M62 31l-9 4M44 46h13" stroke="#2a121e" stroke-width="3"/>':''}<circle cx="${u.mood==='uneasy'?48:45}" cy="36" r="2.4" fill="#2a121e"/><circle cx="${u.mood==='uneasy'?59:56}" cy="36" r="2.4" fill="#2a121e"/>${top}${SIGN[u.mood]||''}${gear}${u.torch?'<path d="M14 78V40h7v38z" fill="#8f5735"/><path d="M8 42q-2-14 9-26 11 12 10 26z" fill="#ff7b2e"/><path d="M13 42q0-8 5-13 5 6 4 13z" fill="#ffd45e"/>':''}${pips}`};
+const obj={wine:o=>'<path d="M16 94l6-34h8l-4 34zM84 94l-6-34h-8l4 34z" fill="#4c2a1a"/><rect x="8" y="48" width="84" height="16" rx="3" fill="#8a5230"/><path d="M30 48q-8-20 4-30V8h14v10q12 10 4 30z" fill="#8e1f3a" stroke="#2a121e" stroke-width="3"/><path d="M62 26h20q0 14-8 14v8h-4v-8q-8 0-8-14" fill="#f2b632" stroke="#2a121e" stroke-width="3"/>',torch:o=>'<ellipse cx="50" cy="92" rx="20" ry="5" fill="#2a121e" opacity=".5"/><path d="M45 92V42h10v50z" fill="#8f5735"/><path d="M36 44h28l-5 12H41z" fill="#453a47"/>'+(o.out?'<path d="M50 38q-8-8 0-16t0-16" fill="none" stroke="#9a94a8" stroke-width="4"/>':'<path d="M36 44q-4-14 8-22 0-10 8-20 0 12 8 18 8 10 4 24z" fill="#ff7b2e"/><path d="M43 44q0-10 8-18 2 8 6 18z" fill="#ffd45e"/>'),
+ bars:()=>'<path d="M10 100V30q40-44 80 0v70z" fill="#5f341d"/><path d="M36 14v86M64 14v86" stroke="#3a2117" stroke-width="5"/><path d="M2 40h96v14H2zM2 70h96v14H2z" fill="#8295a1"/>',
+ winch:()=>'<path d="M14 92l14-60h10l-8 60zM86 92L72 32H62l8 60z" fill="#4c2a1a"/><rect x="22" y="40" width="56" height="24" rx="8" fill="#8f5735"/><path d="M34 40v24M46 40v24M58 40v24" stroke="#c3ccd2" stroke-width="5"/><path d="M78 52h14v-18" fill="none" stroke="#c3ccd2" stroke-width="7"/><path d="M46 40V-20" stroke="#c3ccd2" stroke-width="4" stroke-dasharray="8 5"/>',
+ gate:()=>'<rect x="4" y="2" width="92" height="96" fill="#4a5a66"/><path d="M14 2h14v96H14zM43 2h14v96H43zM72 2h14v96H72z" fill="#8295a1"/><path d="M4 20h92v12H4zM4 68h92v12H4z" fill="#2c3942"/><circle cx="50" cy="50" r="15" fill="none" stroke="#ffd45e" stroke-width="7"/><path d="M50 32v36M32 50h36" stroke="#ffd45e" stroke-width="5"/>',table:o=>`<path d="M14 80h10V50H14zM76 80h10V50H76z" fill="#4c2a1a"/><rect x="6" y="28" width="88" height="34" rx="4" fill="#8a5230"/><path d="M6 54h88v8a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="#5f341d"/><path d="M12 40h76" stroke="#a86b42" stroke-width="3"/>`,
+ plank:o=>[0,1,2,3].map(i=>`<rect x="${2+i*24}" y="6" width="23" height="88" fill="${i%2?'#7c4829':'#8f5735'}"/>`).join('')+'<path d="M0 26h100v12H0zM0 64h100v12H0z" fill="#553019"/>',
+ beam:o=>'<ellipse cx="50" cy="93" rx="24" ry="5" fill="#160b1a" opacity=".6"/><path d="M42 62L16 40h16l14 12zM58 62l26-22H68L54 52z" fill="#6f4024"/><rect x="38" y="38" width="24" height="54" fill="#a86b42"/><rect x="53" y="38" width="9" height="54" fill="#6f4024"/><rect x="31" y="84" width="38" height="10" fill="#4c2a1a"/>',
+ brazier:o=>'<path d="M30 92l12-34h16l12 34h-9l-6-20H45l-6 20z" fill="#2f2730"/><path d="M18 42h64q-4 24-32 24T18 42" fill="#453a47"/>'+(o.out?'':'<path d="M26 42q4-18 12-18 0-18 14-22-2 14 8 20 2-4 2-8 14 14 12 28z" fill="#ff7b2e"/><path d="M38 42q2-12 10-20 4 10 12 20z" fill="#ffd45e"/>')};
+const crack='<path d="M40 14l14 22-12 14 16 30" fill="none" stroke="#24100b" stroke-width="5"/>';
+const flame='<path d="M12 92q-8-34 14-52 0 16 8 20 0-34 22-50-2 24 14 34 4-6 4-14 22 26 12 62z" fill="#ff6a2b" opacity=".9"/><path d="M32 92q-4-22 16-40 2 16 12 22 8 8 4 18z" fill="#ffd45e"/>';
+const lying=(k,bare)=>{const[c,d]=bare?['#d9cbb4','#b8a68a']:{sword:['#8c2b3c','#5d1625'],archer:['#6a4a8c','#432a60'],lord:['#2d2433','#17101c']}[k];return`<ellipse cx="52" cy="80" rx="42" ry="8" fill="#2a121e" opacity=".4"/><path d="M34 56q44-8 58 12 2 10-4 14H34z" fill="${c}"/><path d="M34 72h57q0 6-3 10H34z" fill="${d}"/><circle cx="24" cy="68" r="14" fill="#f0c19b"/><path d="M10 68q0-16 14-16v30Q10 82 10 68" fill="${bare?'#6b4a35':k==='sword'?'#c3ccd2':k==='lord'?'#f2b632':d}"/><path d="M25 64l6 6M31 64l-6 6" stroke="#2a121e" stroke-width="2.5"/>`};
+const BEARING={'':'',uneasy:'He keeps glancing about.',angry:'Red in the face, teeth bared.',afraid:'Pale and shaking.'};
+const MOOD={'':['#cbb9c6','Calm'],uneasy:['#ffd45e','Uneasy'],angry:['#ff4d5e','Angry'],afraid:['#7cc4e4','Afraid']};
+const ICON={talk:'M20 26h60v36H48L32 78V62H20zM34 44h4M48 44h4M62 44h4',attack:'M30 72L62 28l12-4-4 12L38 78zM28 58l22 18',shoot:'M34 22q34 28 0 56M34 22v56M26 50h46M62 40l12 10-12 10',hunt:'M30 24l26 26-26 26M50 24l26 26-26 26',look:'M18 50q32-36 64 0-32 36-64 0M50 40a10 10 0 1 0 .1 0',flee:'M72 24L46 50l26 26M50 24L24 50l26 26',shout:'M24 40v20h14l20 16V24L38 40zM68 36q10 14 0 28M78 28q16 22 0 44',hack:'M30 78l30-40M46 26q24-4 32 18L60 46z'};
+const face=u=>{const[k]=intent(S,u);return k?`<g transform="translate(52 -26) scale(.5)"><circle cx="50" cy="50" r="46" fill="#fbeedd" stroke="#2a121e" stroke-width="7"/><path d="${ICON[k]}" fill="none" stroke="${k==='attack'||k==='shoot'?'#b3122a':'#2a121e'}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>`:''};
+const SKIN={uneasy:'#eec79f',angry:'#e8604c',afraid:'#cfe0ea'},SIGN={uneasy:'<path d="M24 18q-8 12 0 15 8-3 0-15" fill="#8fd0f0" stroke="#2a121e" stroke-width="2.5"/>',angry:'<path d="M14 12l8 8M8 24h11M24 4l2 11" stroke="#ff4d5e" stroke-width="6" stroke-linecap="round"/>',afraid:'<path d="M24 10q-8 12 0 15 8-3 0-15M12 26q-7 10 0 13 7-3 0-13" fill="#8fd0f0" stroke="#2a121e" stroke-width="2.5"/><path d="M10 60q-7 6 0 12M4 56q-10 10 0 20M90 60q7 6 0 12" fill="none" stroke="#fbeedd" stroke-width="4" stroke-linecap="round"/>'};
+const word=p=>p>=.9?'almost certain':p>=.75?'very likely':p>=.6?'likely':p>=.42?'about even':p>=.22?'unlikely':'a long shot';
+const mark=u=>u.st==='calm'?'':`<circle cx="18" cy="20" r="15" fill="${u.st==='alert'?'#ff4d5e':'#ffd45e'}" stroke="#2a121e" stroke-width="3"/><text x="18" y="29" text-anchor="middle" font-size="26" font-weight="700" fill="#2a121e" font-family="Alegreya Sans,sans-serif">${u.st==='alert'?'!':'?'}</text>`;
+const look=u=>u.k==='you'?'':`<path transform="translate(50 52) rotate(${Math.atan2(u.face[1],u.face[0])*180/Math.PI})" d="M38-17l19 17-19 17z" fill="#cfa2ff" stroke="#2a121e" stroke-width="3"/>`;
+const ring=(x,y,n)=>`<circle pointer-events="none" cx="${x*T+50}" cy="${y*T+50}" r="${n*T}" fill="none" stroke="#35c4b5" stroke-width="6" stroke-dasharray="22 14"/>`;
+const all=()=>$('omni').checked,shown=u=>all()||known(S,u),HALF=5;
+const g=(x,y,s)=>`<g transform="translate(${x*T} ${y*T})">${s}</g>`;
+const RISE=.6,lift=u=>aloft(S,u)?RISE:stairs(u.x,u.y)?RISE/2:0;
+function draw(){
+ const late=[],put=([x,y,l],v)=>l?late.push([y+.26,g(x,y-RISE,v)]):h+=g(x,y,v);
+ const px=me(S).x,py=me(S).y,low0=under(py),cx=px+view.x,cy=py+view.y,X0=Math.floor(cx)-HALF-3,X1=Math.ceil(cx)+HALF+3,Y0=Math.max(low0?20:0,Math.floor(cy)-HALF-3),Y1=Math.min(low0?30:18,Math.ceil(cy)+HALF+3);
+ const there=(x,y)=>x>=X0&&x<=X1&&y>=Y0&&y<=Y1&&MAP[y]?.[x]!==undefined,tiles=[];for(let y=Y0;y<=Y1;y++)for(let x=Math.max(0,X0);x<=Math.min(16,X1);x++)if(there(x,y))tiles.push([x,y]);
+ $('board').setAttribute('viewBox',`${(cx-HALF)*T} ${(cy-HALF)*T} ${(HALF*2+1)*T} ${(HALF*2+1)*T}`);
+ const eye={},open1=(x,y)=>!wall(x,y)&&(eye[K(x,y)]??=all()||canSee(S,x,y)||(high(S,x,y)&&canSee(S,x,y,1))),lit1=(x,y)=>lit(S,x,y),foes=S.units.filter(u=>u.k!=='you'&&shown(u)&&under(u.y)===low0),crowd=[me(S),...foes];
+ let h='<defs><filter id="grey"><feColorMatrix type="saturate" values=".15"/></filter><radialGradient id="glow"><stop stop-color="#ffcf70" stop-opacity=".55"/><stop offset="1" stop-color="#ffcf70" stop-opacity="0"/></radialGradient></defs>';
+ if(!low0)h+='<rect x="-900" y="-900" width="3500" height="3700" fill="#1b2a2c"/><path d="M800 1890h101q20 300-30 500t10 500H760q30-300 10-500t30-500z" fill="#3b3534"/>'+[[2,20],[5,22],[11,20],[14,21],[12,23],[4,19.6],[-2,5],[-3,12],[18,4],[19,11],[18,16]].map(([x,y])=>g(x,y,'<circle cx="30" cy="62" r="30" fill="#15211f"/><circle cx="70" cy="62" r="30" fill="#111b1a"/><circle cx="50" cy="38" r="32" fill="#203230"/>')).join('');
+ for(const[x,y]of tiles){const c=MAP[y][x],kd=kindAt(x,y);
+  if(c==='#')h+=g(x,y,`<rect width="101" height="101" fill="#6d5f6c"/><path d="M0 48h100M${y%2?30:60} 0v48M${y%2?70:20} 50v50" stroke="#51444f" stroke-width="5"/><path d="M0 3h100" stroke="#897a87" stroke-width="5"/>`);
+  else if(c==='G')h+=g(x,y,'<rect width="101" height="101" fill="#51444f"/><path d="M10 100V30q40-44 80 0v70z" fill="#f3d9a4"/><path d="M50 8v92M10 60h80" stroke="#b98550" stroke-width="5"/><text x="50" y="90" text-anchor="middle" font-size="22" font-weight="700" fill="#2a1410" font-family="Alegreya Sans,sans-serif">Road</text>');
+  else if(c==='D'){const side=!wall(x-1,y),st=S.doors[K(x,y)];h+=g(x,y,`<rect width="101" height="101" fill="#4a3d48"/><path d="${side?'M0 0h101v14H0zM0 87h101v14H0z':'M0 0h14v101H0zM87 0h14v101H87z'}" fill="#8f8390"/>`+(st==='gone'?'<path d="M16 84l22-12 6 8-22 12zM60 78l24 8-4 8-24-8zM30 24l10-8 6 6-10 8z" fill="#7a4a2b"/>':st?`<rect ${side?'x="4" y="10" width="76" height="15"':'x="12" y="8" width="15" height="78"'} rx="3" fill="#a86b42" stroke="#3f2113" stroke-width="4"/>`:side?'<rect x="34" y="10" width="34" height="81" fill="#a86b42" stroke="#3f2113" stroke-width="5"/><path d="M51 12v77" stroke="#6b3d22" stroke-width="4"/><circle cx="51" cy="74" r="5" fill="#f2b632"/>':'<rect x="10" y="28" width="81" height="46" fill="#a86b42" stroke="#3f2113" stroke-width="5"/><path d="M30 30v42M50 30v42M70 30v42" stroke="#6b3d22" stroke-width="4"/><circle cx="80" cy="52" r="5" fill="#f2b632"/>'))}
+  else{h+=g(x,y,kd===2?`<rect width="101" height="101" fill="${(x+y)%2?'#66714f':'#5f6a4a'}"/><path d="M${20+x*37%50} ${30+y*23%50}l5-12 5 12M${15+y*31%60} ${75-x*13%30}l4-10 4 10" fill="none" stroke="#83905f" stroke-width="4"/>`
+    :kd===3?`<rect width="101" height="101" fill="${x===12?'#a33a4a':(x+y)%2?'#a89a97':'#9c8e8c'}"/>${x===12?'<path d="M6 0v101M94 0v101" stroke="#e0a94a" stroke-width="5"/>':'<path d="M0 0h100M0 0v100" stroke="#7f7274" stroke-width="4"/>'}`
+    :`<rect width="101" height="101" fill="${(x+y)%2?'#c4915f':'#b98554'}"/><path d="M0 33h100M0 67h100" stroke="#9c6b40" stroke-width="3"/>`);
+   if(c==='b')h+=g(x,y,S.burnt?.[K(x,y)]?'<path d="M30 84l8-30M50 86V50M70 84l-8-28" stroke="#2a1a14" stroke-width="7"/>':'<circle cx="32" cy="62" r="28" fill="#2c5a35"/><circle cx="68" cy="62" r="28" fill="#24492c"/><circle cx="50" cy="40" r="30" fill="#3a7043"/><path d="M36 34q8-10 18-6M60 54q10-6 18 2M22 58q6-8 14-4" fill="none" stroke="#5d9a5c" stroke-width="5"/>');
+   if(c==='v')h+=g(x,y,`<rect x="8" y="8" width="84" height="84" rx="4" fill="#140b18"/>`+[0,1,2,3].map(i=>`<rect x="${14+(low0?3-i:i)*4}" y="${14+i*19}" width="${72-(low0?3-i:i)*8}" height="14" fill="${['#8f8390','#74687a','#594e5e','#403644'][low0?3-i:i]}"/>`).join('')+`<path d="${low0?'M50 24l18 22H32zM42 46h16v26H42z':'M50 78L32 56h36zM42 30h16v26H42z'}" fill="#ffe9a8" stroke="#2a121e" stroke-width="4"/>`);
+   if(S.char[K(x,y)])h+=g(x,y,'<rect width="101" height="101" fill="#1a1114" fill-opacity=".72"/><path d="M12 20l20 14M60 12l8 26M26 66l28-8M70 62l16 20" stroke="#4a3a36" stroke-width="5"/>');
+   if(S.soak[K(x,y)])h+=g(x,y,'<path d="M6 30Q26 4 60 12t34 34q4 36-24 44T14 80Q0 56 6 30" fill="#4fb3e8" fill-opacity=".5"/><path d="M22 38q14-12 30-6M50 72q16 4 26-10" fill="none" stroke="#d5f0fb" stroke-width="5" stroke-linecap="round"/>');
+   if(c==='m')h+=g(x,y,'<path d="M4 20Q30 2 60 10t38 22q6 34-8 56-34 14-66 6T4 62z" fill="#5a402c"/><path d="M18 34q14-8 28 0M52 52q16-8 32 0M20 70q14-8 28 0" fill="none" stroke="#3d2a1c" stroke-width="6" stroke-linecap="round"/><ellipse cx="68" cy="28" rx="15" ry="6" fill="#8a7562"/><ellipse cx="62" cy="78" rx="12" ry="5" fill="#8a7562"/>');
+   if(c==='~')h+=g(x,y,S.flow?`<rect width="101" height="101" fill="#2579a8"/><path d="M0 ${y%2?22:34}q25-16 50 0t50 0M0 ${y%2?74:84}q25-16 50 0t50 0" fill="none" stroke="#7cc4e4" stroke-width="5"/><path d="M36 40l20 14-20 14M54 40l20 14-20 14" fill="none" stroke="#d5f0fb" stroke-width="6"/>`:`<rect width="101" height="101" fill="#77624f"/><path d="M0 ${y===26?4:97}h101" stroke="#4d403f" stroke-width="9"/><path d="M0 50h100M${y%2?30:65} 0v101" stroke="#6b5d58" stroke-width="3"/>${x===7?'<path d="M96 0v101" stroke="#2c3942" stroke-width="10" stroke-dasharray="14 8"/>':''}`);
+   if(S.rubble[K(x,y)])h+=g(x,y,'<path d="M8 80l30-50 14 8-28 48zM50 84l8-40 34 22-6 12-20-10-4 18z" fill="#6f4024"/><path d="M20 24l24-8 4 10-24 8z" fill="#8f5735"/>');
+   if(high(S,x,y))h+=g(x,y,'<rect width="101" height="101" fill="#160b1a" fill-opacity=".6"/>');
+   if(c==='s')h+=g(x,y,[0,1,2,3].map(i=>{const n=15*(i+1);return`<rect x="${i*25}" y="${-n}" width="26" height="100" fill="${i%2?'#a86b42':'#b67849'}"/><rect x="${i*25}" y="${100-n}" width="26" height="${n}" fill="#5f341d"/><path d="M${i*25+1} ${-n}v100" stroke="#3f2113" stroke-width="4"/><path d="M${i*25} ${100-n}h26" stroke="#d49a68" stroke-width="4"/>`}).join(''))}}
+ const ledges=tiles.filter(([x,y])=>high(S,x,y));ledges.forEach(([x,y])=>{if(edge(x,y)===1&&x%2)h+=g(x,y-1,'<path d="M30 40V16q20-18 40 0v24z" fill="#897a87"/><path d="M46 40V8h8v32zM38 20h24v7H38z" fill="#0d1233"/>')});
+ const shadeOf=(x,y)=>under(y)?['#0b1030',.6]:y>8?[['#0b1030','#5a3358','#000','#3d1f45'][phase(S)],[.62,.4,0,.45][phase(S)]]:['#12102c',[.58,.48,.36,.48][phase(S)]];for(const[x,y]of tiles)if(wall(x,y)||gate(x,y)?!D4.some(([a,b])=>MAP[y+b]?.[x+a]&&!wall(x+a,y+b)&&!gate(x+a,y+b)&&lit1(x+a,y+b)):!lit1(x,y)&&!high(S,x,y)){const[c,o]=shadeOf(x,y);if(o)h+=g(x,y,`<rect width="101" height="101" fill="${c}" fill-opacity="${o}"/>`)}
+ for(const[x,y,n]of lights(S))if(there(x,y)&&(open1(x,y)||out(x,y)||y<9))h+=`<circle cx="${x*T+50}" cy="${y*T+40}" r="${n*T}" fill="url(#glow)" opacity="${out(x,y)?[1,.6,.12,.6][phase(S)]:.8}" pointer-events="none"/>`;
+ if(S.hung&&!low0)h+='<rect x="1106" y="306" width="288" height="288" rx="12" fill="none" stroke="#2a121e" stroke-width="6" stroke-dasharray="24 16"/>';
+ let risk=false,seen=new Set();
+ const meK=where(S,me(S)),aim=sel===meK&&!busy&&!S.over,[sx,sy,su]=sel?un(sel):[];soon=new Set();
+ if(aim)for(const t of S.cls==='wizard'?spellTargets({...S,ap:3,units:S.units.map(u=>u.k==='you'?{...u,mana:99,carry:null}:u)},'fireball').map(un):bowReach(S))put(t,'<rect width="101" height="101" fill="#35c4b5" fill-opacity=".4"/>');
+ // You only work out what a man can see by studying him: tap him
+ if(!S.over&&!aim){for(const k of new Set(foes.filter(u=>$('cones').checked||all()||sel===where(S,u)).flatMap(u=>watched(S,u))))put(un(k),'<rect width="100" height="100" fill="#b06bff" fill-opacity=".42"/>');
+  if(!busy&&all()){const n=clone(S);n.turn++;plan(n,true);n.bodies.forEach((b,i)=>{if(b.found&&S.bodies[i]&&!S.bodies[i].found&&canSee(S,b.x,b.y,b.top))seen.add(i)});for(const k of new Set(n.units.filter(u=>foes.some(v=>v.id===u.id&&v.st!=='alert')).flatMap(u=>watched(n,{...u,st:'calm'}))))if(k===where(S,me(S)))risk=true;else soon.add(k),put(un(k),'<circle cx="50" cy="50" r="9" fill="#3a1c2a" stroke="#e3c8ff" stroke-width="3"/>')}}
+ const wash=(keys,c)=>{for(const k of keys){const[x,y]=un(k);if(there(x,y))h+=g(x,y,`<rect width="101" height="101" fill="${c}" fill-opacity=".3"/>`)}};if(!S.over&&!busy)for(const u of foes)if($('rings').checked||u.cry)wash(Object.keys(hearing(S,u.x,u.y,S.cfg.shout)),'#ff4d5e');
+ for(const o of S.ring)wash(o.k,o.c);
+ if(all()&&!S.over&&!busy)for(const u of foes)if(u.st==='search'&&!u.hold&&u.k!=='archer')h+=`<path d="M${u.x*T+50} ${u.y*T+50}L${u.goal[0]*T+50} ${u.goal[1]*T+50}" stroke="#cfa2ff" stroke-width="7" stroke-dasharray="4 16" stroke-linecap="round"/><circle cx="${u.goal[0]*T+50}" cy="${u.goal[1]*T+50}" r="30" fill="none" stroke="#cfa2ff" stroke-width="6"/>`;
+ if(aim)h+=ring(me(S).x,me(S).y,(S.cls==='wizard'?SPELL.fireball[2]:S.cfg.bow)+.5);if(aim)wash(Object.keys(hearing(S,px,py,S.cfg.whistle)),'#fbeedd');
+ const shot=sel&&!aim&&!busy&&!S.over&&options(sel).find(o=>o.m==='shoot');
+ if(shot){const p=me(S),bad=shot.off&&shot.why;h+=ring(p.x,p.y,S.cfg.bow+.5);late.push([98,`<path d="M${p.x*T+50} ${(p.y-lift(p))*T+50}L${sx*T+50} ${(sy-(su?RISE:0))*T+50}" stroke="${bad?'#ff4d5e':'#35c4b5'}" stroke-width="8" stroke-dasharray="3 15" stroke-linecap="round"/>`])}
+ const tg=busy?[]:targets(S,'move');
+ const items=[...late,...S.stones.filter(([x,y])=>there(x,y)&&open1(x,y)).map(([x,y,l])=>[y+(l?.265:-.3),g(x,y-(l?RISE:0),'<ellipse cx="52" cy="80" rx="17" ry="6" fill="#2a121e" opacity=".5"/><path d="M36 78q-2-16 14-18 18 0 18 18z" fill="#b9b2bd"/><path d="M52 60q16 2 16 18H56z" fill="#8a8290"/>')]),...S.bodies.map((b,i)=>!there(b.x,b.y)||!(all()||canSee(S,b.x,b.y,b.top))?[-9,'']:[b.y+(b.top?.26:-.2),g(b.x,b.y-(b.top?RISE:0),`<g opacity="${bush(S,b.x,b.y)?.45:1}">${lying(b.k,b.bare)}</g>`+(seen.has(i)?mark({st:'search'}).replace('?','!'):''))]),...Object.entries(S.objs).filter(([k])=>there(...un(k))).map(([k,o])=>{const[x,y]=k.split(',').map(Number);return[y,g(x,y,obj[o.t](o)+(o.hp<2&&!LOW[o.t]&&o.t!=='winch'&&!(LOW[o.t])?crack:''))]}),...Object.keys(S.fire).filter(k=>there(...un(k))).map(k=>{const[x,y]=k.split(',').map(Number);return[y+.1,g(x,y,flame)]}),...crowd.map(u=>[u.y+(aloft(S,u)?.27:high(S,u.x,u.y)?.35:.2),g(u.x,u.y-lift(u),look(u)+person(u)+(u.carry?u.carry.t==='torch'?`<g transform="translate(-18 6) scale(.8)">${obj.torch(u.carry)}</g>`:u.carry.t==='table'?`<g transform="translate(6 -22) scale(.88)">${obj.table(u.carry)}</g>`:`<g transform="translate(8 4) rotate(-12 50 50) scale(.8)">${lying(u.carry.k,u.carry.bare)}</g>`:'')+(u.k==='you'?(risk?mark({st:'search'}).replace('?','!'):''):$('plans').checked?face(u):mark(u)))])].sort((a,b)=>a[0]-b[0]);
+ // Ledges are drawn over the ground beneath. They turn to glass when someone is under one, or when you are close enough to step under.
+ let ghosts='';for(const id in S.memo){const m=S.memo[id],u=S.units.find(u=>u.id==id);if(!u||shown(u)||!there(m.x,m.y))continue;const old=Math.max(.35,.75-(S.turn-m.t)*.08);ghosts+=g(m.x,m.y-(m.up?RISE:0),`<g opacity="${old}">`+(m.heard?'<circle cx="50" cy="54" r="16" fill="#fbeedd"/><circle cx="50" cy="54" r="30" fill="none" stroke="#fbeedd" stroke-width="6"/><circle cx="50" cy="54" r="44" fill="none" stroke="#fbeedd" stroke-width="4"/>':`<g filter="url(#grey)">${person({...u,hp:0,torch:0})}</g>`)+'</g><text x="50" y="30" text-anchor="middle" font-size="34" font-weight="700" fill="#fbeedd" stroke="#2a121e" stroke-width="8" paint-order="stroke" font-family="Alegreya Sans,sans-serif">?</text>')}
+ if(ledges.length){const pl=me(S),glass=aim||sel&&high(S,sx,sy)&&!su||crowd.some(u=>beneath(S,u)||!aloft(S,u)&&high(S,u.x,u.y+1)&&edge(u.x,u.y+1)<0)||!aloft(S,pl)&&!stairs(pl.x,pl.y)&&ledges.some(([x,y])=>far(x,y,pl.x,pl.y)<2.3);
+  ledges.forEach(([x,y])=>{const night=lit(S,x,y,1)?0:out(x,y)?[.5,.3,0,.3][phase(S)]:.45;
+   items.push([y+.25,g(x,y-RISE,`<g opacity="${glass?.22:1}"><rect width="101" height="101" fill="#8f4f3b"/><path d="M0 33h100M0 67h100" stroke="#743c2c" stroke-width="4"/><rect width="101" height="9" fill="#3f2113"/>${night?`<rect width="101" height="101" fill="#0b1030" fill-opacity="${night}"/>`:''}</g>`)]);
+   if(edge(x,y)<0){const rail='<path d="M12 -22v26M50 -22v26M88 -22v26" stroke="#c98f62" stroke-width="5"/><path d="M0 -20h101" stroke="#e0a878" stroke-width="7"/>',head=S.objs[K(x,y)]?.t==='beam'?'<rect x="34" y="4" width="32" height="20" fill="#d49a68"/><path d="M34 24h32M50 4v20" stroke="#5f341d" stroke-width="4"/>':'';
+    items.push([y+.255,g(x,y-RISE,`<g opacity="${glass?.6:1}">${rail}${head}</g>`)]);
+    items.push([y+.3,g(x,y,`<g opacity="${glass?.35:1}"><rect y="46" width="101" height="55" fill="#7d6f7c"/><path d="M4 46V28h38v18zM58 46V28h38v18z" fill="#8f8390"/><path d="M0 72h101M30 46v26M74 72v28" stroke="#51444f" stroke-width="4"/><path d="M4 29h38M58 29h38" stroke="#b5a8b6" stroke-width="4"/></g>`)]);return}
+   items.push([y+.3,g(x,y-RISE,`<g opacity="${glass?.6:1}"><path d="M12 68v30M50 68v30M88 68v30" stroke="#c98f62" stroke-width="5"/><path d="M0 68h101" stroke="#e0a878" stroke-width="7"/><rect y="94" width="101" height="15" fill="#5f341d"/><path d="M0 95h101" stroke="#b67849" stroke-width="4"/></g>`)])})}
+ items.sort((a,b)=>a[0]-b[0]);
+ h+=items.map(i=>i[1]).join('');
+ // Anything you cannot see right now is dimmed
+ for(const[x,y]of tiles)if(!(wall(x,y)?[-1,0,1].some(a=>[-1,0,1].some(b=>open1(x+a,y+b))):open1(x,y)))h+=g(x,y,'<rect width="101" height="101" fill="#140b18" fill-opacity=".58" pointer-events="none"/>');
+ h+=ghosts;
+ for(const k in S.steam){const[x,y]=un(k);if(there(x,y))h+=g(x,y,`<g fill="#eef3f5" fill-opacity="${S.steam[k]>1?.82:.5}" pointer-events="none"><circle cx="28" cy="62" r="32"/><circle cx="72" cy="62" r="32"/><circle cx="50" cy="32" r="34"/></g>`)}
+ if(S.hung&&!low0&&open1(12,4))h+='<g opacity=".8" pointer-events="none"><circle cx="1250" cy="450" r="108" fill="none" stroke="#4a3a22" stroke-width="14"/><circle cx="1250" cy="450" r="108" fill="none" stroke="#f2b632" stroke-width="6"/>'+[0,1,2,3,4,5].map(i=>`<circle cx="${1250+108*Math.cos(i*Math.PI/3)}" cy="${450+108*Math.sin(i*Math.PI/3)}" r="13" fill="#ffd45e" stroke="#ff7b2e" stroke-width="5"/>`).join('')+'</g>';
+ for(const k of S.hit)h+=g(un(k)[0],un(k)[1]-(un(k)[2]?RISE:0),'<path d="M50 4l12 26 28-12-14 28 22 14-28 6 2 28-22-18-22 18 2-28-28-6 22-14L10 18l28 12z" fill="#fff3c4" opacity=".75"/>');
+ // Where you can walk, who would parry you, what is selected, then an invisible button on every tile
+ const spotY=(x,y,up)=>y-(up?RISE:stairs(x,y)?RISE/2:0),box=(k,a)=>{const[x,y,up]=un(k),low=!up&&high(S,x,y);return g(x,spotY(x,y,up),`<rect x="8" y="${low?50:8}" width="84" height="${low?42:up?76:84}" rx="10" ${a}/>`)};
+ for(const k of tg)h+=box(k,'fill="#35c4b5" fill-opacity=".28" stroke="#0b6b63" stroke-width="4"');
+ if(!busy&&!S.over&&me(S).carry)for(const k of targets(S,'throw'))h+=box(k,'fill="none" stroke="#ffd45e" stroke-width="5" stroke-dasharray="14 12"');
+ if(sel&&!aim&&!busy&&!S.over&&targets(S,'fireball').includes(sel))for(const[a,b]of spread(S,sx,sy))h+=box(node(a,b,su&&high(S,a,b)),'fill="#ff7b2e" fill-opacity=".16" stroke="#ff7b2e" stroke-width="5" stroke-dasharray="10 10" pointer-events="none"');
+ if(sel&&!busy)h+=box(sel,'fill="none" stroke="#fbeedd" stroke-width="7"');
+ if(!S.over&&!busy){const cells=[...tiles.filter(([x,y])=>!wall(x,y)).map(a=>K(...a)),...ledges.map(([x,y])=>node(x,y,1))];
+  h+=cells.map(k=>{const[x,y,up]=un(k),low=!up&&high(S,x,y),useful=tg.includes(k)||who(x,y,up)||(!up&&S.objs[k]);
+   return g(x,spotY(x,y,up),`<rect class="go" data-k="${k}" role="button" tabindex="${useful?0:-1}" aria-label="${about(k).replace(/"/g,'')}" y="${low?46:0}" width="100" height="${low?54:100}" fill="#000" fill-opacity="0"/>`)}).join('')}
+ $('board').innerHTML=h;
+ const list=busy||S.over?[]:options(sel||meK);$('name').textContent=area(px,py);$('home').hidden=!(view.x||view.y);
+ $('goal').textContent=S.killed?'Goal: get back to the road.':'Goal: kill the warlord, then leave by the road. He is in the great hall at night.';
+ {const c=clock(S)%4,left=Math.round(S.cfg.phase-(S.turn-1)%S.cfg.phase);$('sun').style.left=c*25+'%';$('time').textContent=TIMES[phase(S)]+'. '+TIMES[(phase(S)+1)%4]+' in '+left+(left===1?' turn.':' turns.')}
+ $('gu').textContent=[S.moved?'moving':'',S.parry?'guard up':''].filter(Boolean).join(', ')||'none';$('why').textContent=list.filter(o=>o.why0).map(o=>o.why0).join('\n');$('lw').hidden=false;$('li').textContent=aloft(S,me(S))?'up on the ledge'+(lit(S,me(S).x,me(S).y,1)?', in the light':', in the dark'):beneath(S,me(S))?(lit(S,me(S).x,me(S).y)?'under the ledge, lit by a flame':'in shadow under the ledge'):bush(S,me(S).x,me(S).y)?'hidden in a bush':out(px,py)&&phase(S)===2?'in daylight':lit(S,me(S).x,me(S).y)?'in the light':out(px,py)&&phase(S)?'in half-light':'in the dark';
+ $('hp').textContent=me(S).hp+' of '+(me(S).max||6);$('mw').hidden=S.cls!=='wizard';$('aw').hidden=S.cls==='wizard';$('mn').textContent=mana(S)+' of '+S.cfg.mana;for(const c of['rogue','wizard']){$(c).setAttribute('aria-pressed',S.cls===c);$(c).disabled=busy}$('ap').textContent=S.ap;$('tn').textContent=S.turn;$('dr').textContent=me(S).garb?POST(me(S).garb.id)+' guard':'yourself';$('gl').textContent=roster(S)+' of 14';{const a=foes.filter(u=>u.st==='alert').length;$('al').textContent=foes.length+(a?', '+a+' after you':'')}
+ for(const k in CFG){$(k==='whistle'?'whistle-r':k).value=S.cfg[k];$(k+'-v').textContent=k==='start'?TIMES[S.cfg[k]]:S.cfg[k]+(k==='cone'?'°':k==='phase'?' turns':k==='quiver'||k==='mana'?'':S.cfg[k]===1?' tile':' tiles')}
+
+ $('st').textContent=stones(S);$('ar').textContent=arrows(S);
+ $('acts').replaceChildren(...list.filter(o=>!o.hide).map(o=>{const b=document.createElement('button'),n=document.createElement('small');b.id='do-'+o.m;b.textContent=o.name;n.textContent=o.note||'';if(o.note)b.append(n);b.disabled=!!o.off;if(o.main)b.className='main';b.onclick=()=>run(o);return b}));
+ $('end').disabled=busy||!!S.over;$('undo').disabled=busy||!undo.length;$('new').disabled=busy;
+ $('tip').textContent=S.over?S.over==='lost'?'You fell on turn '+S.turn+'. Undo your last action or restart.':S.killed?'The warlord is dead and you got away, in '+S.turn+' turns'+'. '+verdict():'You walked away. The warlord still lives. Undo to go back.':busy?'The guards act.':sel&&sel!==meK?about(sel)+(list.some(o=>!o.off)?'':S.ap<1?' You are out of actions.':me(S).carry?' Your hands are full.':' Nothing you can do to it from here.'):wet(S,me(S).x,me(S).y)?'The current will drag you two tiles right when the turn ends.':foes.some(u=>u.doubt>1)?'Someone is trying to place your face. Get away from him, or out of the light.':risk?'Stay here and you will be spotted when the turn ends.':aim?'Teal ground is within '+(S.cls==='wizard'?'fireball':'bow')+' range. The pale area is where a whistle would be heard.':me(S).carry?'Carrying a '+held(S)+'. '+(pace(S)<2?'It is heavy, so one tile at a time. ':'')+'Dashed yellow is how far you can throw it.':seen.size?'A guard will find that body when the turn ends.':S.ap<1?'Out of actions. End the turn.':'Tap any tile to see what you can do there. Tap it again to do the highlighted one.';
+ const extra=(S.said||0)-told-1,wide=!$('log').hidden;const lines=S.log.filter(t=>all()||t[0]!=='\u0001').map(t=>t[0]==='\u0001'?'(hidden) '+t.slice(1):t);$('lastmsg').textContent=lines.at(-1);$('more').textContent=wide?'Close':extra>0?extra+' more':'Log';$('last').setAttribute('aria-expanded',wide);
+ if(wide){$('log').replaceChildren(...lines.map(t=>{const l=document.createElement('li');l.textContent=t;return l}));$('log').scrollTop=$('log').scrollHeight}}
+// How it will be remembered
+const verdict=()=>S.lordAcc&&!S.seen&&!S.units.some(u=>u.wary>1)?'They are calling it an accident. Nobody will ever know you were here.':S.lordAcc&&!S.seen?'His death passes for an accident, but they know somebody was in the keep.':!S.seen?'Nobody saw you. They will jump at shadows for years.':me(S).garb?'They are still checking each other\'s faces.':'Everyone knows your face now.';
+const CASE={torch:'Torch. ',bars:'The great door, barred from inside. Three hits break it.',wine:'The warlord\'s wine. Nobody else drinks it.',winch:'Winch. It holds up the chandelier.',gate:'Sluice gate. Two hits let the river in.',beam:'Corner post. Break it and the ledge comes down.',table:'Table. Good cover, and it slides.',plank:'Timber wall. It breaks and it burns.',brazier:'Brazier. Topple it to spill fire.'};
+// What is on a tile, in a sentence or two
+const who=(x,y,up)=>{const u=at(S,x,y,up);return u&&shown(u)?u:undefined};
+function about(k){const[x,y,up]=un(k),u=who(x,y,up),o=!up&&S.objs[K(x,y)],t=[];
+ if(u&&u.k!=='you'){const max=u.k==='lord'?5:u.k==='sword'?3:2;t.push({sword:'Swordsman',archer:'Archer',lord:'The warlord'}[u.k]+', '+(u.hp>=max?'unhurt':u.hp>1?'bleeding':'barely on his feet')+'.',intent(S,u)[1]+'.',BEARING[u.mood||''],u.st==='alert'?'':me(S).garb&&fooled(S,u)&&sees(S,u,me(S).x,me(S).y,aloft(S,me(S)))?u.doubt?'':'He glances at you and looks away.':'He gives no sign of seeing you.',u.torch?'Carrying a flame.':'',u.off?'Off balance.':'',all()?'(hidden) Mood '+MOOD[u.mood||''][1].toLowerCase()+', health '+u.hp+' of '+max+'.':'',all()&&u.k!=='lord'?'(hidden) He is '+NATURE[u.temper]+'.':'')}
+ else if(u)t.push('You.');
+ else if(o)t.push(o.t==='torch'?(o.out?'Torch, gone out.':'Torch. Put it out for darkness, or topple it for fire.'):o.t==='brazier'&&o.out?'Brazier, gone cold.':CASE[o.t]);
+ else if(gate(x,y))t.push('The road, and out of the keep.');
+ else if(door(x,y))t.push(S.doors[K(x,y)]==='gone'?'A broken doorway.':S.doors[K(x,y)]?'An open door.':'A shut door. It blocks sight and muffles sound.');
+ else if(LINK[K(x,y)])t.push(under(y)?'Stairs up to '+(x<4?'the yard.':'the great hall.'):'Stairs down to the river sluice.');
+ else{t.push(up?'On the ledge.':high(S,x,y)?'Under the ledge, always dark.':stairs(x,y)?'Stairs to the ledge.':bush(S,x,y)?'Bush. It hides you unless a guard is beside it.':MAP[y][x]==='m'?'Mud.':S.rubble[K(x,y)]?'Wreckage.':wet(S,x,y)?'Fast water. It drags you two tiles a turn.':channel(x,y)?'Silty riverbed.':out(x,y)?(phase(S)===2?'Open ground in daylight.':lit(S,x,y)?'Open ground, lit.':'Open ground, in the dark.'):({wood:'Wooden floor',cloth:'Carpet, which burns fast',stone:'Stone floor'}[mat(x,y)]||'Floor')+(lit(S,x,y,up)?', lit.':', in the dark.'));
+  if(S.char[K(x,y)])t.push('Charred. It cannot burn again.');
+  if(!all()&&!canSee(S,x,y,up))t.push('Out of your sight.');else if(($('cones').checked||all())&&S.units.some(v=>v.k!=='you'&&shown(v)&&sees(S,v,x,y,up)))t.push('Watched now.');else if(soon.has(k))t.push('Watched next turn.')}
+ for(const id in S.memo){const m=S.memo[id],v=S.units.find(v=>v.id==id);if(v&&!shown(v)&&m.x===x&&m.y===y&&!!m.up===!!up)t.push(m.heard?'You heard footsteps here'+(S.turn>m.t?' '+(S.turn-m.t)+' turns ago.':'.'):'You last saw '+({sword:'a swordsman',archer:'an archer',lord:'the warlord'}[m.k])+' here'+(S.turn>m.t?', '+(S.turn-m.t)+(S.turn-m.t>1?' turns ago.':' turn ago.'):'.'))}
+ if(slow(S,x,y,up)&&!o&&!u)t.push('Slow going.');if(S.soak[K(x,y)])t.push('Soaked. It will not burn.');if(S.steam[K(x,y)])t.push('Thick steam. Nobody can see through it.');if(S.fire[K(x,y)])t.push('On fire.');if(S.bodies.some(b=>b.x===x&&b.y===y&&!!b.top===!!up&&canSee(S,x,y,up)))t.push(S.bodies.some(b=>b.x===x&&b.y===y&&!!b.top===!!up&&b.bare)?'A body lies here, stripped of its uniform.':'A body lies here.');if(S.stones.some(([a,b,l])=>a===x&&b===y&&!!l===!!up))t.push('One of your stones is here.');return t.filter(Boolean).join(' ')}
+// What you can do to a tile, best first. The main one also runs on a second tap.
+function options(k){const[x,y,up]=un(k),p=me(S),L=[],can=m=>targets(S,m).includes(k),can0=t=>targets(S,'move').includes(t),add=(m,name,note,x)=>L.push({m,k,name,note,...x});
+ const thing=S.bodies.some(b=>b.x===x&&b.y===y&&!!b.top===!!up)?'body':S.objs[K(x,y)]?.t,lift=()=>{if(can('carry'))add('carry',thing==='torch'?'Take torch':'Lift '+thing,weigh(thing)>2?'heavy':'light')};if(can('wear')){const b=S.bodies.find(b=>!b.bare&&b.k!=='lord'&&b.x===x&&b.y===y&&!!b.top===!!up);add('wear','Wear it','2 actions',{dull:1,why0:'His uniform has the '+POST(b.id)+' badge on it. Wearing it, guards at a distance take you for one of theirs. Men from the '+POST(b.id)+' knew him, so keep further away from them. Hide the body: a stripped corpse gives the trick away.'})}if(thing==='body')lift();
+ if(k===where(S,p)){if(LINK[K(x,y)]&&!up&&can0(LINK[K(x,y)]))L.push({m:'move',k:LINK[K(x,y)],name:under(y)?'Go up':'Go down',note:'1 action',main:1});if(held(S)==='body')add('drop','Drop body','free');add('parry','Guard',S.parry?'already up':'blunts one blow',{off:S.ap<1||!!S.parry||!!p.carry});add('whistle','Whistle','carries '+S.cfg.whistle,{off:S.ap<1});return L}
+ const u=who(x,y,up),o=!up&&!u&&S.objs[K(x,y)],A=aloft(S,p);
+ if(can('door'))add('door',o?'Lift the bar':S.doors[K(x,y)]?'Shut door':'Open door','1 action');
+ if(can('knock'))add('knock','Knock','someone will come');
+ if(can('poison'))add('poison','Poison','your only vial');
+ const est=(m,n)=>{const q=odds(S,m,u);return{q,why0:n+' is '+word(q.p)+': '+q.why.join(', ')+'.'}};
+ if(can('strike')){const e=u&&est('strike','Striking');add('strike',o?(o.t==='torch'&&!o.out?'Put out':'Break'):'Strike',u?word(e.q.p):'certain',{dull:u&&e.q.p<.5,why0:u&&e.why0+(S.cls==='wizard'?' Your staff does 1 damage.':u.st!=='alert'?' It does 3 damage, silently.':side(S,u)==='front'?' It does 1 damage.':' It does 2 damage.')})}
+ if(can('move'))add('move',gate(x,y)?'Leave the keep':shut(S,x,y)?'Go through':up&&!A?'Climb up':A&&!up&&x===p.x?'Hop down':'Move here',A&&!up&&x===p.x?'loud':wade(S,k)?'2 actions':loud(S,k)?'1 action, heard nearby':'1 action');
+ if(can('shove')){const e=u&&est('shove','Shoving');add('shove',o&&LOW[o.t]?'Topple':'Shove',o&&LOW[o.t]&&!o.out?'starts a fire':u?word(e.q.p):'certain',{why0:e?.why0})}
+ if(S.cls==='wizard'&&!p.carry){const pay=m=>SPELL[m][0]+(SPELL[m][0]>1?' actions, ':' action, ')+SPELL[m][1]+' mana',zone=spread(S,x,y),hit=S.units.filter(v=>v.k!=='you'&&shown(v)&&aloft(S,v)===!!up&&zone.some(([a,b])=>a===v.x&&b===v.y)),self=aloft(S,p)===!!up&&zone.some(([a,b])=>a===p.x&&b===p.y);
+  if(can('fireball'))add('fireball','Fireball',pay('fireball'),{dull:1,why0:(self?'Careful: you are inside the blast. ':'')+'The fireball covers the orange tiles and sets them alight. '+(hit.length?hit.map(v=>({sword:'Catching the swordsman',archer:'Catching the archer',lord:'Catching the warlord'}[v.k])+' is '+word(caught(S,v).p)+' (2 damage)').join('. ')+'.':'Nobody you can see is in it.')});
+  else if(canSee(S,x,y,up)&&far(x,y,p.x,p.y)<=SPELL.fireball[2])add('fireball','Fireball',mana(S)<3?'needs 3 mana':'needs 2 actions',{off:1});
+  if(can('drench'))add('drench','Drench',pay('drench'),{dull:1,why0:'Drench puts out every flame on 3 by 3 tiles and soaks the ground, so it will not burn'+(out(x,y)?' and turns to mud.':'.')});
+  if(can('wave')){const l=path(S,Math.sign(x-p.x),Math.sign(y-p.y)).map(([a,b,n])=>who(a,b,n)).filter(Boolean);add('wave','Wave',pay('wave'),{dull:1,why0:'The wave throws back everyone in a line of three tiles.'+(l.length?' Moving '+(l.length>1?'them':'him')+' is '+l.map(v=>word(caught(S,v).p)).join(', ')+'.':'')})}}
+ if(can('shoot')){const e=u&&est('shoot','Shooting');add('shoot','Shoot',u?word(e.q.p):'2 actions, '+arrows(S)+' left',{why0:u&&e.why0+' It costs two actions and one of your '+arrows(S)+' arrows.'})}
+ else if(u&&!p.carry&&S.cls!=='wizard'){const gone=far(x,y,p.x,p.y)>S.cfg.bow+.01,why=gone||arrows(S)>0&&S.ap>1;add('shoot','Shoot',gone?'out of range':arrows(S)<1?'no arrows':S.ap<2?'needs 2 actions':'no clear line',{off:1,why})}
+ if(thing!=='body')lift();if(can('place'))add('place','Put '+held(S)+' here','1 action');
+ if(can('throw')){const it=held(S)||'stone',n=impact(S,it,up);const e=u&&it!=='stone'&&!(A&&!up)?est('throw','Throwing the '+it):null;add('throw','Throw '+it,it==='stone'?stones(S)+' left':u?n+' damage, '+(e?word(e.q.p):'certain'):effort(it)+(effort(it)>1?' actions':' action'),{why0:e?.why0})}
+ else if(p.carry&&u)add('throw','Throw '+held(S),S.ap<effort(held(S))?'needs '+effort(held(S))+' actions':'out of reach',{off:1});
+ if(u&&u.atk&&!u.atk.obj){const q=menace(S,u);L.push({m:'note',off:1,hide:1,why0:'If he attacks, hitting you is '+word(q.p)+(q.why.length?': '+q.why.join(', '):'')+'.'})}
+ const m=L.find(o=>!o.off&&!o.dull&&!['throw','shoot','place'].includes(o.m)&&!(o.m==='carry'&&o.name!=='Lift body'));if(m)m.main=1;return L} // ammo is never spent by a double tap
+function run(o){if(busy||S.over||o.off)return;told=S.said||0;undo.push(clone(S));if(o.m==='whistle')whistle(S);else if(o.m==='parry')raise(S);else if(o.m==='drop')drop(S);else act(S,o.m,o.k);
+ // Keep a guard or object selected while there is more to do to it
+ if(sel){const[x,y,up]=un(sel);if(sel===where(S,me(S))||S.over||!(at(S,x,y,up)||(!up&&S.objs[K(x,y)])))sel=null}
+ view={x:0,y:0};draw();S.hit=[];S.ring=[]}
+function pick(e){if(dragged)return;const k=e.target.dataset?.k;if(busy||S.over)return;if(!k){if(sel){sel=null;draw()}return}
+ if(k===sel){const o=options(k).find(o=>o.main);if(o)return run(o);sel=null}else sel=k;draw()}
+// Drag to look around. A short press is still a tap.
+let grip=null,dragged=false,queued=false;
+$('board').addEventListener('pointerdown',e=>{grip={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,id:e.pointerId};dragged=false});
+$('board').addEventListener('pointermove',e=>{if(!grip||e.pointerId!==grip.id||busy)return;const dx=e.clientX-grip.x,dy=e.clientY-grip.y;if(!dragged&&Math.hypot(dx,dy)<9)return;
+ if(!dragged){dragged=true;try{$('board').setPointerCapture(e.pointerId)}catch{}}
+ const w=$('board').getBoundingClientRect().width/(HALF*2+1),p=me(S),lim=(v,a,b)=>Math.max(a,Math.min(b,v)),lo=under(p.y);view={x:lim(grip.vx-dx/w,-p.x,(lo?8:16)-p.x),y:lim(grip.vy-dy/w,(lo?22:0)-p.y,(lo?30:18)-p.y)};
+ if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;draw()})}});
+for(const t of['pointerup','pointercancel'])$('board').addEventListener(t,()=>{grip=null;setTimeout(()=>dragged=false,0)});
+$('home').onclick=()=>{view={x:0,y:0};draw()};
+$('board').addEventListener('click',pick);
+// The line above the map opens into the full history
+const shut=()=>{if(!$('log').hidden){$('log').hidden=true;draw()}};
+$('last').onclick=()=>{$('log').hidden=!$('log').hidden;draw()};
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#log,#last'))shut()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')shut()});
+$('board').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(e)}});
+
+
+for(const i of['plans','cones','rings','omni'])$(i).onchange=draw;
+const tune=()=>{S.cfg={...cfg};undo.forEach(u=>u.cfg={...cfg});draw()};
+for(const k in CFG)$(k==='whistle'?'whistle-r':k).oninput=e=>{if(busy){e.target.value=cfg[k];return}cfg[k]=+e.target.value;tune()};
+$('reset').onclick=()=>{if(busy)return;cfg={...CFG};tune()};
+$('undo').onclick=()=>{sel=null;view={x:0,y:0};told=1e9;S=undo.pop();draw()};
+const load=c=>{told=0;view={x:0,y:0};S=fresh(cfg,undefined,typeof c==='string'?c:S.cls);plan(S,false);undo=[];sel=null;draw()};
+$('new').onclick=load;for(const c of['rogue','wizard'])$(c).onclick=()=>load(c);
+$('end').onclick=async()=>{busy=true;told=S.said||0;undo=[];sel=null;view={x:0,y:0};const fr=endTurn(S);for(let i=0;i<fr.length;i++){S=fr[i];if(i===fr.length-1)break;draw();await new Promise(r=>setTimeout(r,650))}busy=false;draw();S.hit=[]};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>busy?{}:{S,undo,sel});
+const start=d=>{if(d?.S?.cfg&&d.S.v===11){S=d.S;cfg={...CFG,...S.cfg};S.cfg={...cfg};undo=(d.undo||[]).map(u=>({...u,cfg:{...cfg}}));sel=d.sel||null}draw()};
+hot?.ready?hot.ready(start):start(hot?.data);draw();
+}</script>
+</body></html>
